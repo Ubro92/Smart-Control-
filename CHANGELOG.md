@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 - portable
+
+- Change: fully portable. Settings are now `settings.json` next to the executable (was `config.json`);
+  it is created with defaults on first run if missing. Log stays next to the exe too.
+- Removed: `install-task.ps1` / `uninstall-task.ps1`.
+- New (optional): `camlite autostart on|off` registers/removes a logon task through the built-in
+  Task Scheduler (`schtasks`), no files installed.
+
 ## 0.1.0 - first build (phase 1)
 
 - New: lightweight native replacement for NZXT CAM, controlling an NZXT Smart Device V2

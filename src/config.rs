@@ -241,6 +241,16 @@ impl Config {
         Ok(cfg)
     }
 
+    /// Portable first run: if the settings file does not exist yet, write the defaults.
+    pub fn load_or_create(path: &Path) -> Result<(Config, bool)> {
+        if path.is_file() {
+            return Ok((Config::load(path)?, false));
+        }
+        let cfg = Config::default();
+        cfg.save(path)?;
+        Ok((cfg, true))
+    }
+
     pub fn save(&self, path: &Path) -> Result<()> {
         let text = compact_pairs(&serde_json::to_string_pretty(self)?);
         std::fs::write(path, text + "\n").with_context(|| format!("cannot write {}", path.display()))
@@ -334,6 +344,19 @@ mod tests {
         let back: Config = serde_json::from_str(&text).unwrap();
         assert_eq!(c, back);
         assert_eq!(compact_pairs("[1, [2, 3]]"), "[1, [2, 3]]");
+    }
+
+    #[test]
+    fn first_run_creates_settings_file() {
+        let dir = std::env::temp_dir().join(format!("camlite-first-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("settings.json");
+        let (c, created) = Config::load_or_create(&f).unwrap();
+        assert!(created && f.is_file());
+        let (c2, created2) = Config::load_or_create(&f).unwrap();
+        assert!(!created2);
+        assert_eq!(c, c2);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

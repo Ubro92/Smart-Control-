@@ -15,6 +15,7 @@ camlite - lightweight fan curve + RGB controller for NZXT Smart Device V2
 
 USAGE:
   camlite run [--config FILE] [-v]      run the fan-curve loop (applies lighting at start)
+                                        settings.json and camlite.log live next to the exe (portable)
   camlite sensors                       list available temperature sensors and values
   camlite status                        detect the Smart Device, show firmware, accessories, fan RPM
   camlite fan <1|2|3|all> <duty%>       set a fixed fan duty once
@@ -22,7 +23,9 @@ USAGE:
   camlite modes                         list lighting modes
   camlite import-cam <dir> [-o FILE]    build a config from NZXT CAM's JSON files
                                         (dir = %APPDATA%\\NZXT CAM\\DataStorage\\latest\\user)
-  camlite init-config [FILE]            write a default config
+  camlite init-config [FILE]            write default settings
+  camlite autostart <on|off>            optional: start at logon (elevated) via Task Scheduler;
+                                        run once from an Administrator prompt, no files installed
 
 Close NZXT CAM (and disable its autostart) before using camlite: two programs must not
 drive the same controller. Reading the CPU temperature needs the PawnIO driver and an
@@ -34,7 +37,7 @@ fn exe_dir() -> PathBuf {
 }
 
 fn default_config_path() -> PathBuf {
-    exe_dir().join("config.json")
+    exe_dir().join("settings.json")
 }
 
 type Dev = SmartDevice2<HidApiTransport>;
@@ -67,8 +70,11 @@ fn cmd_run(args: &[String]) -> Result<()> {
         }
     }
     log::init(Some(&exe_dir().join("camlite.log")));
-    let cfg = Config::load(&path)?;
-    info!("CamLite {} started, config {}", env!("CARGO_PKG_VERSION"), path.display());
+    let (cfg, created) = Config::load_or_create(&path)?;
+    if created {
+        info!("first run: wrote default settings to {}", path.display());
+    }
+    info!("CamLite {} started, settings {}", env!("CARGO_PKG_VERSION"), path.display());
 
     let channels: Vec<u8> = cfg.fans.iter().map(|f| f.channel).collect();
     let failsafe = cfg.failsafe_duty.round() as u8;
@@ -228,6 +234,25 @@ fn cmd_color(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn cmd_autostart(args: &[String]) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let out = match args.first().map(|s| s.as_str()) {
+        Some("on") => std::process::Command::new("schtasks")
+            .args(["/Create", "/TN", "CamLite", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F", "/TR"])
+            .arg(format!("\"{}\" run", exe.display()))
+            .output(),
+        Some("off") => std::process::Command::new("schtasks").args(["/Delete", "/TN", "CamLite", "/F"]).output(),
+        _ => bail!("usage: camlite autostart <on|off>"),
+    }
+    .context("cannot run schtasks (Windows only)")?;
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        bail!("schtasks failed (run from an Administrator prompt): {}", text.trim());
+    }
+    println!("{}", text.trim());
+    Ok(())
+}
+
 fn cmd_import(args: &[String]) -> Result<()> {
     let mut dir = None;
     let mut out = default_config_path();
@@ -262,6 +287,7 @@ fn main() {
             }
             Ok(())
         }
+        Some("autostart") => cmd_autostart(&args[1..]),
         Some("import-cam") => cmd_import(&args[1..]),
         Some("init-config") => {
             let p = args.get(1).map(Path::new).map(|p| p.to_path_buf()).unwrap_or_else(default_config_path);

@@ -33,14 +33,19 @@ pesante, nessun Chromium.
    .\camlite.exe color 1 fixed FF5000
    .\camlite.exe run -v           # loop completo con log di ogni ciclo (Ctrl+C per uscire)
    ```
-5. Se tutto va bene: `.\install-task.ps1` (come amministratore) lo avvia nascosto a ogni accesso.
-   Per toglierlo: `.\uninstall-task.ps1`.
+5. Opzionale, solo se lo vuoi: `.\camlite.exe autostart on` (una volta, da amministratore) lo fa
+   partire a ogni accesso; `autostart off` lo toglie. Non installa nulla: crea solo
+   un'attività pianificata che punta all'exe. Se sposti la cartella, rifallo.
 
-Il file `config.json` incluso contiene già le tue curve e i colori **importati dal profilo
+**Portable:** tutto vive nella cartella dell'exe. `settings.json` (creato con i valori di default
+al primo avvio se manca), `camlite.log` e `AMDFamily17.bin`. Nessuna scrittura altrove, nessun
+installer. L'unica cosa non portable è il driver PawnIO, che è di sistema.
+
+Il file `settings.json` incluso contiene già le tue curve e i colori **importati dal profilo
 attivo di CAM** (Silent; Front/Top/Retro; arancio `FF5000`, striscia al 3%).
 Per reimportarli: `camlite import-cam "%APPDATA%\NZXT CAM\DataStorage\latest\user"`.
 
-## config.json
+## settings.json
 
 ```jsonc
 {
