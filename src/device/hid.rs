@@ -1,0 +1,68 @@
+//! hidapi-backed transport and device discovery (Windows).
+//! On other platforms only a stub exists so the rest of the code can be built
+//! and unit-tested everywhere.
+
+#[cfg(windows)]
+mod imp {
+    use crate::device::nzxt_sdv2::{PIDS, VID};
+    use crate::device::HidTransport;
+    use anyhow::{anyhow, bail, Context, Result};
+    use hidapi::{HidApi, HidDevice};
+
+    pub struct HidApiTransport {
+        dev: HidDevice,
+    }
+
+    impl HidTransport for HidApiTransport {
+        fn write(&mut self, data: &[u8]) -> Result<()> {
+            let n = self.dev.write(data).map_err(|e| anyhow!("HID write failed: {e}"))?;
+            if n == 0 {
+                bail!("HID write wrote 0 bytes");
+            }
+            Ok(())
+        }
+
+        fn read(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize> {
+            self.dev.read_timeout(buf, timeout_ms).map_err(|e| anyhow!("HID read failed: {e}"))
+        }
+    }
+
+    /// Open the first NZXT Smart Device V2 found. Returns the transport and its PID.
+    pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
+        let api = HidApi::new().context("cannot initialise the HID subsystem")?;
+        for info in api.device_list() {
+            if info.vendor_id() == VID && PIDS.contains(&info.product_id()) {
+                let pid = info.product_id();
+                let dev = info.open_device(&api).with_context(|| {
+                    format!("found NZXT device {VID:04x}:{pid:04x} but cannot open it (is NZXT CAM still running? close it and disable its autostart)")
+                })?;
+                return Ok((HidApiTransport { dev }, pid));
+            }
+        }
+        let pids: Vec<String> = PIDS.iter().map(|p| format!("{p:04x}")).collect();
+        bail!("no NZXT Smart Device V2 found (looked for {VID:04x}:{})", pids.join("/"))
+    }
+}
+
+#[cfg(not(windows))]
+mod imp {
+    use crate::device::HidTransport;
+    use anyhow::{bail, Result};
+
+    pub struct HidApiTransport;
+
+    impl HidTransport for HidApiTransport {
+        fn write(&mut self, _data: &[u8]) -> Result<()> {
+            bail!("HID access is only implemented for Windows")
+        }
+        fn read(&mut self, _buf: &mut [u8], _timeout_ms: i32) -> Result<usize> {
+            bail!("HID access is only implemented for Windows")
+        }
+    }
+
+    pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
+        bail!("HID access is only implemented for Windows (build with the Windows target)")
+    }
+}
+
+pub use imp::{open_smart_device, HidApiTransport};

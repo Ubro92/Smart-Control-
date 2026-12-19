@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.1.0 - first build (phase 1)
+
+- New: lightweight native replacement for NZXT CAM, controlling an NZXT Smart Device V2
+  (fan duty on 3 channels, fixed/animated RGB on 2 channels). Release binary is ~0.6 MB.
+- New: per-fan temperature source, selectable by sensor id; sources can be combined
+  (`max`, `avg`, `weighted`, or a scaled/offset sensor), e.g. follow the CPU but never ignore the GPU.
+- New: calm fan behaviour - temperature EMA smoothing plus asymmetric duty slew (fast up, slow down)
+  and a send dead-band, so short Ryzen boost spikes no longer push fans to 100%.
+- New: sensors: AMD Ryzen Tctl/Tdie via PawnIO, NVIDIA GPU via NVML.
+- New: fail-safe duty when no temperature is available, on exit and on panic.
+- New: automatic reconnect, re-initialisation after sleep/resume, keep-alive re-send of the duty.
+- New: `camlite import-cam` converts the active NZXT CAM cooling curves, fan names, colors and
+  brightness into `config.json` (your current CAM profile is already imported in the shipped config).
+- New: CLI helpers: `sensors`, `status`, `fan`, `color`, `modes`, `init-config`.
+- New: GitHub Actions workflow building the Windows exe, plus scheduled-task install/uninstall scripts.
+- Tests: 47 unit tests; HID packets are verified against liquidctl.
+- Known limits: Windows HID and PawnIO code paths are compiled and run only on Windows (CI); no GUI yet;
+  motherboard fans/RGB and RAM RGB are planned for later phases.

@@ -1,0 +1,105 @@
+# CamLite
+
+Sostituto leggero di NZXT CAM: controlla **curve ventole** e **RGB** dello Smart Device V2
+(es. ventole AER 2 + striscia V2). Un solo eseguibile da ~0,6 MB, nessuna interfaccia
+pesante, nessun Chromium.
+
+> Stato: **fase 1** (motore + riga di comando). Tray icon e finestra di configurazione,
+> ventole/RGB della scheda madre e RGB della RAM arrivano nelle fasi successive.
+
+## Cosa fa di diverso da CAM
+
+* Scegli **tu** da quale sensore dipende ogni ventola (`cpu.tctl`, `gpu.0.temp`, o una combinazione).
+* Il segnale viene **filtrato**: media mobile sulla temperatura + salita rapida / discesa lenta
+  del duty. I picchi di boost del Ryzen (qualche secondo a 80 °C) non portano più le ventole a 100%.
+* Se non c'è nessuna temperatura valida le ventole vanno al duty di sicurezza (`failsafe_duty`, 60%
+  di default), come anche quando il programma esce.
+* Riconnessione automatica e re-inizializzazione dopo sospensione/ibernazione.
+
+## Primo avvio (Windows, 5 passi)
+
+1. **Chiudi NZXT CAM** e disattiva il suo avvio automatico (meglio disinstallarlo, compreso il
+   servizio "CAM Service"): due programmi non devono pilotare lo stesso controller.
+2. Installa il driver **PawnIO** (https://github.com/namazso/PawnIO). Serve solo per leggere
+   la temperatura del Ryzen.
+3. Metti `AMDFamily17.bin` (dalle release di https://github.com/namazso/PawnIO.Modules) accanto a
+   `camlite.exe`, se non è già nel pacchetto.
+4. Apri PowerShell **come amministratore** nella cartella e prova, un comando alla volta:
+
+   ```
+   .\camlite.exe sensors          # deve mostrare cpu.tctl e gpu.0.temp
+   .\camlite.exe status           # firmware, RPM e duty delle 3 ventole
+   .\camlite.exe fan 1 30         # Front al 30%
+   .\camlite.exe color 1 fixed FF5000
+   .\camlite.exe run -v           # loop completo con log di ogni ciclo (Ctrl+C per uscire)
+   ```
+5. Se tutto va bene: `.\install-task.ps1` (come amministratore) lo avvia nascosto a ogni accesso.
+   Per toglierlo: `.\uninstall-task.ps1`.
+
+Il file `config.json` incluso contiene già le tue curve e i colori **importati dal profilo
+attivo di CAM** (Silent; Front/Top/Retro; arancio `FF5000`, striscia al 3%).
+Per reimportarli: `camlite import-cam "%APPDATA%\NZXT CAM\DataStorage\latest\user"`.
+
+## config.json
+
+```jsonc
+{
+  "poll_ms": 1000,          // periodo del ciclo
+  "failsafe_duty": 60,      // duty se manca la temperatura / all'uscita
+  "keepalive_s": 10,        // rinvia il duty almeno ogni N secondi
+  "fans": [{
+    "name": "Front", "channel": 1,
+    "source": "cpu.tctl",   // vedi sotto
+    "curve": [[20,0],[55,0],[60,19],[80,86],[85,100]],   // [°C, duty %]
+    "filter": { "smooth_s": 8, "rise_pct_s": 10, "fall_pct_s": 1.5, "min_step": 2 },
+    "min_duty": 0, "max_duty": 100
+  }],
+  "lighting": [
+    { "channel": 1, "mode": "fixed", "colors": ["FF5000"], "brightness": 1.0 },
+    { "channel": 2, "mode": "fixed", "colors": ["FF5000"], "brightness": 0.03 }
+  ]
+}
+```
+
+**Sorgenti** (`source`):
+
+| forma | significato |
+|---|---|
+| `"cpu.tctl"` | un sensore (Ryzen Tctl/Tdie; su Zen 4 sono lo stesso valore) |
+| `"gpu.0.temp"` | GPU NVIDIA (NVML) |
+| `{"max": ["cpu.tctl", {"sensor":"gpu.0.temp","scale":0.8}]}` | il più caldo tra i due, con la GPU pesata all'80% |
+| `{"avg": [...]}` / `{"weighted": [[0.7,"cpu.tctl"],[0.3,"gpu.0.temp"]]}` | media / media pesata |
+| `{"sensor":"gpu.0.temp","scale":1.0,"offset":-5}` | sensore con scala e offset |
+
+I sensori non disponibili vengono ignorati; se non ne resta nessuno scatta il failsafe.
+`camlite sensors` elenca gli id realmente disponibili sul tuo PC.
+
+**Filtro** (per ventola): `smooth_s` = costante di tempo della media (0 = nessun filtro),
+`rise_pct_s` / `fall_pct_s` = massima variazione del duty al secondo in salita / discesa,
+`min_step` = non invia variazioni inferiori a N punti percentuali. Per ventole più reattive
+alza `rise_pct_s` e abbassa `smooth_s`; per ventole più silenziose fai il contrario.
+
+**Illuminazione**: `camlite modes` elenca le modalità (fixed, breathing, spectrum-wave, ...).
+La luminosità è applicata scalando i colori via software, come fa CAM, quindi nelle modalità
+senza colori (spectrum-wave, rainbow-*) non ha effetto.
+
+## Cose da sapere
+
+* I percorsi Windows (accesso HID al controller e PawnIO) sono compilati ed eseguiti solo su
+  Windows: sono stati scritti seguendo liquidctl e le API ufficiali di PawnIO, ma la prima prova
+  reale è sul tuo PC. Se qualcosa non va mandami l'output dei comandi sopra e `camlite.log`.
+* Se il programma viene terminato a forza (Gestione attività) le ventole restano all'ultimo duty
+  impostato. Con Ctrl+C, chiusura normale o panic tornano al `failsafe_duty`.
+* Il sensore del socket e quelli della scheda madre (VRM, chipset, T_Sensor) non sono ancora
+  disponibili: nella fase successiva.
+
+## Compilare
+
+```
+cargo test
+cargo build --release     # target/release/camlite.exe su Windows
+```
+Il workflow `.github/workflows/build.yml` compila e impacchetta tutto su GitHub Actions
+(artifact "CamLite").
+
+Licenza: GPL-3.0-or-later (vedi `THIRD_PARTY.md`).
