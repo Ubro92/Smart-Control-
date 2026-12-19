@@ -28,9 +28,9 @@ impl SensorHub {
     /// Try every known provider; unavailable ones are logged and skipped.
     pub fn detect(pawnio_module: Option<&str>) -> Self {
         let mut p: Vec<Box<dyn SensorProvider>> = Vec::new();
-        match pawnio::AmdTctl::new(pawnio_module) {
+        match pawnio::AmdCpu::new(pawnio_module) {
             Ok(s) => {
-                crate::info!("sensor provider active: AMD Tctl/Tdie (PawnIO)");
+                crate::info!("sensor provider active: AMD CPU temperatures (PawnIO)");
                 p.push(Box::new(s));
             }
             Err(e) => crate::warn!("AMD CPU sensor unavailable: {e:#}"),

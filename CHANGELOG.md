@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.3
+
+- Fix: CPU temperature was unavailable ("AMDFamily17.bin not found") and fans stayed at the failsafe duty.
+  The signed PawnIO AMD module (release 0.2.11) is now embedded in the exe - nothing to download.
+- Change: PawnIO is now accessed directly through its device interface (DeviceIoControl), as LibreHardwareMonitor
+  does, instead of through PawnIOLib.dll. A newer `AMDFamily17.bin` next to the exe still overrides the built-in one.
+- Fix: Tctl decoding now also honours the TJ_SEL bits (matches LibreHardwareMonitor).
+- New: per-CCD temperatures (`cpu.ccd1`..) and `cpu.ccds.max` for Zen 2/3/4/5, usable as fan sources.
+- New: clearer driver errors (driver not installed / not elevated).
+- CI: removed the module download step.
+- Tests: 54.
+
 ## 0.1.2
 
 - Fix: double-clicking `camlite.exe` printed the help and closed instantly. With no arguments it now

@@ -20,10 +20,10 @@ pesante, nessun Chromium.
 
 1. **Chiudi NZXT CAM** e disattiva il suo avvio automatico (meglio disinstallarlo, compreso il
    servizio "CAM Service"): due programmi non devono pilotare lo stesso controller.
-2. Installa il driver **PawnIO** (https://github.com/namazso/PawnIO). Serve solo per leggere
-   la temperatura del Ryzen.
-3. Metti `AMDFamily17.bin` (dalle release di https://github.com/namazso/PawnIO.Modules) accanto a
-   `camlite.exe`, se non è già nel pacchetto.
+2. Installa il driver **PawnIO** (https://pawnio.eu). Serve solo per leggere la temperatura
+   del Ryzen, e `camlite.exe` va avviato **come amministratore** (tasto destro > Esegui come amministratore).
+3. Il modulo firmato per il Ryzen (`AMDFamily17.bin`) è **già incorporato** nell'exe: non devi
+   scaricare altro.
 4. Apri PowerShell **come amministratore** nella cartella e prova, un comando alla volta:
 
    ```
@@ -38,7 +38,7 @@ pesante, nessun Chromium.
    un'attività pianificata che punta all'exe. Se sposti la cartella, rifallo.
 
 **Portable:** tutto vive nella cartella dell'exe. `settings.json` (creato con i valori di default
-al primo avvio se manca), `camlite.log` e `AMDFamily17.bin`. Nessuna scrittura altrove, nessun
+al primo avvio se manca), `camlite.log`. (Facoltativo: un `AMDFamily17.bin` più recente accanto all'exe sostituisce quello incorporato.) Nessuna scrittura altrove, nessun
 installer. L'unica cosa non portable è il driver PawnIO, che è di sistema.
 
 Il file `settings.json` incluso contiene già le tue curve e i colori **importati dal profilo
@@ -71,6 +71,7 @@ Per reimportarli: `camlite import-cam "%APPDATA%\NZXT CAM\DataStorage\latest\use
 | forma | significato |
 |---|---|
 | `"cpu.tctl"` | un sensore (Ryzen Tctl/Tdie; su Zen 4 sono lo stesso valore) |
+| `"cpu.ccd1"`, `"cpu.ccds.max"` | temperatura del singolo CCD / massimo tra i CCD (Zen 2-5) |
 | `"gpu.0.temp"` | GPU NVIDIA (NVML) |
 | `{"max": ["cpu.tctl", {"sensor":"gpu.0.temp","scale":0.8}]}` | il più caldo tra i due, con la GPU pesata all'80% |
 | `{"avg": [...]}` / `{"weighted": [[0.7,"cpu.tctl"],[0.3,"gpu.0.temp"]]}` | media / media pesata |
