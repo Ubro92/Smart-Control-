@@ -1,0 +1,51 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Build
+        run: cargo build --release
+
+      # Best effort: grab the PawnIO AMD module so the package works out of the box.
+      # If this step finds nothing, copy AMDFamily17.bin next to camlite.exe by hand
+      # (see README).
+      - name: Fetch PawnIO AMD module
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force dl | Out-Null
+          gh release download --repo namazso/PawnIO.Modules --dir dl
+          Get-ChildItem dl -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath dl\x -Force }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $d = "dist/CamLite"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item target/release/camlite.exe $d
+          Copy-Item config.json, README.md, CHANGELOG.md, LICENSE, THIRD_PARTY.md, install-task.ps1, uninstall-task.ps1 $d
+          $m = Get-ChildItem dl -Recurse -Filter AMDFamily17.bin -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($m) { Copy-Item $m.FullName $d; Write-Host "bundled $($m.Name)" } else { Write-Host "AMDFamily17.bin not found - add it manually" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CamLite
+          path: dist/CamLite
