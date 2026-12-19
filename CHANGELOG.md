@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Fix: double-clicking `camlite.exe` printed the help and closed instantly. With no arguments it now
+  starts the controller (same as `run`); on a startup error the window stays open ("Premi Invio")
+  and the error is also written to `camlite.log`.
+- New: application icon (orange fan) embedded in the exe.
+- Fix (CI): the PawnIO module download step now passes `--pattern '*'` and can no longer fail the build.
+
 ## 0.1.1 - portable
 
 - Change: fully portable. Settings are now `settings.json` next to the executable (was `config.json`);

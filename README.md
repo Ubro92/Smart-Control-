@@ -90,6 +90,9 @@ senza colori (spectrum-wave, rainbow-*) non ha effetto.
 
 ## Cose da sapere
 
+* Doppio clic su `camlite.exe` = `camlite run`. Per fermarlo usa **Ctrl+C**: chiudendo la finestra con la X
+  il processo viene terminato e le ventole restano all'ultimo duty (la tray icon, fase 2, risolverà questo).
+* Se parte ma qualcosa non va, la finestra resta aperta con l'errore, che finisce anche in `camlite.log`.
 * I percorsi Windows (accesso HID al controller e PawnIO) sono compilati ed eseguiti solo su
   Windows: sono stati scritti seguendo liquidctl e le API ufficiali di PawnIO, ma la prima prova
   reale è sul tuo PC. Se qualcosa non va mandami l'output dei comandi sopra e `camlite.log`.

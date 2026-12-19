@@ -14,7 +14,8 @@ const HELP: &str = "\
 camlite - lightweight fan curve + RGB controller for NZXT Smart Device V2
 
 USAGE:
-  camlite run [--config FILE] [-v]      run the fan-curve loop (applies lighting at start)
+  camlite [run] [--config FILE] [-v]    run the fan-curve loop (applies lighting at start);
+                                        double-clicking the exe does exactly this
                                         settings.json and camlite.log live next to the exe (portable)
   camlite sensors                       list available temperature sensors and values
   camlite status                        detect the Smart Device, show firmware, accessories, fan RPM
@@ -75,6 +76,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
         info!("first run: wrote default settings to {}", path.display());
     }
     info!("CamLite {} started, settings {}", env!("CARGO_PKG_VERSION"), path.display());
+    info!("running: stop with Ctrl+C (fans go to the failsafe duty); closing the window with X leaves them at the last duty");
 
     let channels: Vec<u8> = cfg.fans.iter().map(|f| f.channel).collect();
     let failsafe = cfg.failsafe_duty.round() as u8;
@@ -273,9 +275,19 @@ fn cmd_import(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Keep the console open so the message can be read when launched by double-click.
+fn pause_for_enter() {
+    eprintln!("\nPremi Invio per chiudere...");
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Double-click (no arguments) starts the controller, like CAM would.
+    let launched_plain = args.is_empty();
     let res = match args.first().map(|s| s.as_str()) {
+        None => cmd_run(&[]),
         Some("run") => cmd_run(&args[1..]),
         Some("sensors") => cmd_sensors(),
         Some("status") => cmd_status(),
@@ -293,14 +305,17 @@ fn main() {
             let p = args.get(1).map(Path::new).map(|p| p.to_path_buf()).unwrap_or_else(default_config_path);
             Config::default().save(&p).map(|_| println!("wrote {}", p.display()))
         }
-        Some("-h") | Some("--help") | Some("help") | None => {
+        Some("-h") | Some("--help") | Some("help") => {
             print!("{HELP}");
             Ok(())
         }
         Some(other) => Err(anyhow!("unknown command '{other}'\n\n{HELP}")),
     };
     if let Err(e) = res {
-        eprintln!("error: {e:#}");
+        log::write("ERROR", &format!("{e:#}"));
+        if launched_plain {
+            pause_for_enter();
+        }
         std::process::exit(1);
     }
 }
