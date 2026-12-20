@@ -150,7 +150,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
     }
     info!("CamLite {} started, settings {}", env!("CARGO_PKG_VERSION"), path.display());
 
-    let channels: Vec<u8> = cfg.fans.iter().map(|f| f.channel).collect();
+    let channels: Vec<u8> = cfg.fans.iter().filter(|f| f.kind == camlite::config::FanKind::Nzxt).map(|f| f.channel).collect();
     let failsafe = cfg.failsafe_duty.round() as u8;
 
     // If the process panics (release builds abort) leave the fans at a safe speed.
@@ -158,6 +158,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
         let channels = channels.clone();
         std::panic::set_hook(Box::new(move |p| {
             warn!("panic: {p}");
+            camlite::sensors::superio::emergency_restore();
             if let Ok(mut d) = connect() {
                 for ch in &channels {
                     let _ = d.set_duty(*ch, failsafe);
@@ -217,12 +218,17 @@ fn tooltip_text(readings: &std::collections::HashMap<String, f32>, outcomes: &[c
 
 fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<String>, verbose: bool) -> Result<()> {
     let failsafe = cfg.failsafe_duty.round() as u8;
-    let mut hub = SensorHub::detect(cfg.pawnio_module.as_deref());
+    let mut hub = SensorHub::detect(cfg.pawnio_module.as_deref(), cfg.mobo_fans);
     if hub.is_empty() {
         warn!("no sensor provider available: fans will run at the failsafe duty ({failsafe}%)");
     }
     let mut poll = Duration::from_millis(cfg.poll_ms);
-    let mut runner = Runner::new(cfg, Box::new(connect));
+    let mut runner = Runner::new(cfg.clone(), Box::new(connect));
+    if cfg.mobo_fans {
+        if let Some(s) = hub.sio() {
+            runner.set_mobo_sink(Some(Box::new(s)));
+        }
+    }
     let mut cfg_mtime = mtime(path);
 
     let start = Instant::now();
@@ -237,6 +243,14 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             match Config::load(path) {
                 Ok(c) => {
                     poll = Duration::from_millis(c.poll_ms);
+                    if c.mobo_fans {
+                        hub.enable_mobo();
+                        if let Some(s) = hub.sio() {
+                            runner.set_mobo_sink(Some(Box::new(s)));
+                        }
+                    } else {
+                        runner.set_mobo_sink(None);
+                    }
                     runner.reload(c);
                 }
                 Err(e) => warn!("settings not reloaded, keeping the previous ones: {e:#}"),
@@ -258,6 +272,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                     .outcomes
                     .iter()
                     .map(|o| FanLive {
+                        kind: o.kind,
                         channel: o.channel,
                         name: o.name.clone(),
                         temp: o.smoothed_temp,
@@ -306,7 +321,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
 
 fn cmd_sensors() -> Result<()> {
     let cfg = default_config_path().is_file().then(|| Config::load(&default_config_path()).ok()).flatten();
-    let mut hub = SensorHub::detect(cfg.as_ref().and_then(|c| c.pawnio_module.as_deref()));
+    let mut hub = SensorHub::detect(cfg.as_ref().and_then(|c| c.pawnio_module.as_deref()), true);
     if hub.is_empty() {
         bail!("no sensors available");
     }

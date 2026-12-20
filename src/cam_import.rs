@@ -68,7 +68,7 @@ pub fn import_cooling(v: &Value, warnings: &mut Vec<String>) -> Result<Vec<FanCf
         if let Some(w) = warn {
             warnings.push(format!("{name}: {w}"));
         }
-        fans.push(FanCfg { name, channel: n, source, curve, filter: FilterCfg::default(), min_duty: 0.0, max_duty: 100.0 });
+        fans.push(FanCfg { name, channel: n, kind: crate::config::FanKind::Nzxt, source, curve, filter: FilterCfg::default(), min_duty: 0.0, max_duty: 100.0 });
     }
     if fans.is_empty() {
         return Err(anyhow!("no fan channels found in active profile '{active}'"));

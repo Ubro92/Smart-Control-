@@ -85,6 +85,13 @@ impl Config {
         } else {
             return false;
         };
+        let mut fans = fans;
+        // Motherboard headers are part of every profile: keep the ones the target lacks.
+        for f in self.fans.iter().filter(|f| f.kind == crate::config::FanKind::Mobo) {
+            if !fans.iter().any(|g| g.kind == f.kind && g.channel == f.channel) {
+                fans.push(f.clone());
+            }
+        }
         self.fans = fans;
         self.active_profile = name.to_string();
         true

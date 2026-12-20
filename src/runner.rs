@@ -5,7 +5,9 @@
 use crate::config::{parse_hex_color, Config};
 use crate::device::nzxt_sdv2::{scale_color, SmartDevice2, Speed};
 use crate::device::HidTransport;
+use crate::config::FanKind;
 use crate::engine::{Engine, FanOutcome};
+use crate::sensors::superio::FanSink;
 use crate::{info, warn};
 use anyhow::Result;
 use std::collections::HashMap;
@@ -15,6 +17,8 @@ pub type Connector<T> = Box<dyn FnMut() -> Result<SmartDevice2<T>>>;
 pub struct Runner<T: HidTransport> {
     cfg: Config,
     engine: Engine,
+    mobo_engine: Engine,
+    mobo: Option<Box<dyn FanSink>>,
     connect: Connector<T>,
     dev: Option<SmartDevice2<T>>,
     last_connect_try: Option<f64>,
@@ -74,13 +78,32 @@ const RECONNECT_EVERY_S: f64 = 5.0;
 impl<T: HidTransport> Runner<T> {
     pub fn new(cfg: Config, connect: Connector<T>) -> Self {
         let engine = Engine::new(&cfg);
-        Runner { cfg, engine, connect, dev: None, last_connect_try: None, last_send: f64::MIN / 2.0, last_t: None }
+        let mobo_engine = Engine::for_kind(&cfg, FanKind::Mobo);
+        Runner { cfg, engine, mobo_engine, mobo: None, connect, dev: None, last_connect_try: None, last_send: f64::MIN / 2.0, last_t: None }
     }
 
     /// Apply edited settings without restarting: lighting is re-sent, curves take effect
     /// on the next tick (fan state is kept so the speed does not jump).
+    /// Attach (or detach, handing the headers back to the BIOS) the motherboard fan output.
+    pub fn set_mobo_sink(&mut self, sink: Option<Box<dyn FanSink>>) {
+        match (sink, self.mobo.is_some()) {
+            (Some(s), false) => {
+                self.mobo = Some(s);
+                self.mobo_engine.invalidate_sent();
+            }
+            (None, true) => {
+                if let Some(mut m) = self.mobo.take() {
+                    m.restore();
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn reload(&mut self, cfg: Config) {
         self.engine.reload(&cfg);
+        self.mobo_engine.reload(&cfg);
+        self.mobo_engine.invalidate_sent();
         if let Some(d) = self.dev.as_mut() {
             if let Err(e) = apply_lighting(d, &cfg) {
                 warn!("could not apply the new lighting: {e:#}");
@@ -153,19 +176,36 @@ impl<T: HidTransport> Runner<T> {
                 self.last_send = t;
             }
         }
+        let mut outcomes = outcomes;
+        if let Some(m) = self.mobo.as_mut() {
+            let mo = self.mobo_engine.tick(readings, dt as f32);
+            for o in &mo {
+                if o.send.is_some() || keepalive_due {
+                    if let Err(e) = m.set_duty(o.channel, o.duty) {
+                        warn!("motherboard fan write failed: {e:#}");
+                    } else if o.send.is_some() {
+                        info!("{} -> {}%", o.name, o.duty);
+                    }
+                }
+            }
+            outcomes.extend(mo);
+        }
         StepReport { outcomes, connected: self.dev.is_some() }
     }
 
     /// Leave the fans at the failsafe duty (called on exit).
     pub fn shutdown(&mut self) {
         let duty = self.cfg.failsafe_duty.round() as u8;
+        if let Some(mut m) = self.mobo.take() {
+            m.restore();
+        }
         if self.dev.is_none() {
             if let Ok(d) = (self.connect)() {
                 self.dev = Some(d);
             }
         }
         if let Some(d) = self.dev.as_mut() {
-            for f in &self.cfg.fans {
+            for f in self.cfg.fans.iter().filter(|f| f.kind == FanKind::Nzxt) {
                 if let Err(e) = d.set_duty(f.channel, duty) {
                     warn!("could not set fan {} to {duty}%: {e:#}", f.channel);
                 }

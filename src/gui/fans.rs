@@ -92,15 +92,15 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| {
             for (i, f) in self.cfg.fans.iter().enumerate() {
-                if theme::chip(ui, self.selected_fan == i, format!("{} · canale {}", f.name, f.channel)).clicked() {
+                if theme::chip(ui, self.selected_fan == i, if f.kind == crate::config::FanKind::Mobo { format!("{} · scheda madre", f.name) } else { format!("{} · canale {}", f.name, f.channel) }).clicked() {
                     self.selected_fan = i;
                 }
             }
         });
         let i = self.selected_fan.min(self.cfg.fans.len() - 1);
-        let sensors = self.known_sensors();
-        let channel = self.cfg.fans[i].channel;
-        let live_fan = self.live.as_ref().and_then(|s| s.fans.iter().find(|f| f.channel == channel)).cloned();
+        let sensors: Vec<String> = self.known_sensors().into_iter().filter(|s| !s.starts_with("fan.")).collect();
+        let (channel, kind) = (self.cfg.fans[i].channel, self.cfg.fans[i].kind);
+        let live_fan = self.live.as_ref().and_then(|s| s.fans.iter().find(|f| f.channel == channel && f.kind == kind)).cloned();
         let live = live_fan.as_ref().and_then(|f| Some((f.temp?, f.duty as f32)));
         let curve_h = (ui.available_height() * 0.42).clamp(220.0, 420.0);
         let mut changed = false;

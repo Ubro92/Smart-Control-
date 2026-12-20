@@ -1,7 +1,7 @@
 //! The control loop's brain: sensors -> source -> smoothing -> curve -> slew -> duty.
 //! Pure logic (no I/O) so it is fully unit-tested.
 
-use crate::config::{Config, FanCfg};
+use crate::config::{Config, FanCfg, FanKind};
 use crate::filter::{Filter, FilterCfg};
 use std::collections::HashMap;
 
@@ -13,6 +13,7 @@ pub struct FanRuntime {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FanOutcome {
+    pub kind: FanKind,
     pub channel: u8,
     pub name: String,
     pub raw_temp: Option<f32>,
@@ -26,18 +27,26 @@ pub struct FanOutcome {
 }
 
 pub struct Engine {
+    kind: FanKind,
     fans: Vec<FanRuntime>,
     failsafe_duty: f32,
 }
 
 impl Engine {
+    /// Engine for the NZXT Smart Device fans.
     pub fn new(cfg: &Config) -> Self {
+        Self::for_kind(cfg, FanKind::Nzxt)
+    }
+
+    /// Engine for the fans of one controller kind.
+    pub fn for_kind(cfg: &Config, kind: FanKind) -> Self {
         let fans = cfg
             .fans
             .iter()
+            .filter(|f| f.kind == kind)
             .map(|f| FanRuntime { cfg: f.clone(), filter: Filter::default(), failsafe: false })
             .collect();
-        Engine { fans, failsafe_duty: cfg.failsafe_duty }
+        Engine { kind, fans, failsafe_duty: cfg.failsafe_duty }
     }
 
     pub fn tick(&mut self, readings: &HashMap<String, f32>, dt: f32) -> Vec<FanOutcome> {
@@ -50,13 +59,13 @@ impl Engine {
                     Some(t) => {
                         fan.failsafe = false;
                         let sm = fan.filter.smooth(&fan.cfg.filter, t, dt);
-                        let target = fan.cfg.curve.eval(sm).clamp(fan.cfg.min_duty, fan.cfg.max_duty);
+                        let target = fan.cfg.curve.eval(sm).clamp(fan.cfg.effective_min(), fan.cfg.max_duty.max(fan.cfg.effective_min()));
                         let d = fan.filter.slew(&fan.cfg.filter, target, dt);
                         (target, d, Some(sm), fan.cfg.filter.clone())
                     }
                     None => {
                         fan.failsafe = true;
-                        let target = failsafe_duty.clamp(fan.cfg.min_duty, fan.cfg.max_duty.max(failsafe_duty));
+                        let target = failsafe_duty.clamp(fan.cfg.effective_min(), fan.cfg.max_duty.max(failsafe_duty).max(fan.cfg.effective_min()));
                         fan.filter.force(target);
                         // always honour failsafe changes immediately
                         (target, target, fan.filter.smoothed_temp(), FilterCfg { min_step: 1.0, ..fan.cfg.filter.clone() })
@@ -64,6 +73,7 @@ impl Engine {
                 };
                 let send = fan.filter.quantize(&send_cfg, duty_f);
                 FanOutcome {
+                    kind: fan.cfg.kind,
                     channel: fan.cfg.channel,
                     name: fan.cfg.name.clone(),
                     raw_temp: raw,
@@ -81,9 +91,11 @@ impl Engine {
     /// smoothing/slew state, so editing a curve does not make the speed jump.
     pub fn reload(&mut self, cfg: &Config) {
         let mut old: Vec<FanRuntime> = std::mem::take(&mut self.fans);
+        let kind = self.kind;
         self.fans = cfg
             .fans
             .iter()
+            .filter(|f| f.kind == kind)
             .map(|f| {
                 let filter = old
                     .iter()
@@ -212,5 +224,36 @@ mod tests {
         let mut m = r(45.0);
         m.insert("gpu.0.temp".into(), 80.0);
         assert_eq!(e.tick(&m, 1.0)[0].duty, 100);
+    }
+}
+
+#[cfg(test)]
+mod mobo_tests {
+    use super::*;
+    use crate::config::Config;
+    use std::collections::HashMap;
+
+    #[test]
+    fn mobo_fans_are_separate_and_floored() {
+        let mut cfg = Config::default();
+        cfg.add_mobo_fans();
+        assert_eq!(cfg.fans.iter().filter(|f| f.kind == FanKind::Mobo).count(), 7);
+        cfg.validate().unwrap();
+        let nz = Engine::new(&cfg);
+        let mb = Engine::for_kind(&cfg, FanKind::Mobo);
+        assert_eq!(nz.fans.len(), 3);
+        assert_eq!(mb.fans.len(), 7);
+        let mut mb = mb;
+        let mut r = HashMap::new();
+        r.insert("cpu.tctl".to_string(), 20.0f32);
+        let out = mb.tick(&r, 1.0);
+        let pump = out.iter().find(|o| o.channel == 7).unwrap();
+        assert!(pump.target_duty >= 50.0, "pump floor, got {}", pump.target_duty);
+        let cpu = out.iter().find(|o| o.channel == 2).unwrap();
+        assert!(cpu.target_duty >= 20.0);
+        // round trip through JSON keeps the kind
+        let s = serde_json::to_string(&cfg).unwrap();
+        let back: Config = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.fans.iter().filter(|f| f.kind == FanKind::Mobo).count(), 7);
     }
 }

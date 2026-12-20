@@ -13,6 +13,8 @@ use std::time::{Duration, SystemTime};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct FanLive {
+    #[serde(default)]
+    pub kind: crate::config::FanKind,
     pub channel: u8,
     pub name: String,
     pub temp: Option<f32>,
@@ -90,7 +92,7 @@ mod tests {
     fn status_roundtrip() {
         let mut s = StatusFile { connected: true, ..Default::default() };
         s.sensors.insert("cpu.tctl".into(), 47.5);
-        s.fans.push(FanLive { channel: 1, name: "Front".into(), temp: Some(47.5), target: 10.0, duty: 10, failsafe: false });
+        s.fans.push(FanLive { kind: Default::default(), channel: 1, name: "Front".into(), temp: Some(47.5), target: 10.0, duty: 10, failsafe: false });
         let text = serde_json::to_string(&s).unwrap();
         assert_eq!(serde_json::from_str::<StatusFile>(&text).unwrap(), s);
     }

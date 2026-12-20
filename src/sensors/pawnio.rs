@@ -172,12 +172,12 @@ impl AmdCpu {
 }
 
 #[cfg(windows)]
-fn open_module(blob: &[u8]) -> Result<Box<dyn PawnModule>> {
+pub fn open_module(blob: &[u8]) -> Result<Box<dyn PawnModule>> {
     Ok(Box::new(win::Device::open_and_load(blob)?))
 }
 
 #[cfg(not(windows))]
-fn open_module(_blob: &[u8]) -> Result<Box<dyn PawnModule>> {
+pub fn open_module(_blob: &[u8]) -> Result<Box<dyn PawnModule>> {
     bail!("PawnIO is only available on Windows")
 }
 

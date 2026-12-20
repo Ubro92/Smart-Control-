@@ -84,11 +84,78 @@ impl Source {
     }
 }
 
+/// Which controller a fan output belongs to.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum FanKind {
+    /// NZXT Smart Device V2, channels 1..=3.
+    #[default]
+    Nzxt,
+    /// Motherboard header driven through the Super I/O chip, channels 1..=7.
+    Mobo,
+}
+
+impl FanCfg {
+    /// Lowest duty ever sent: the configured minimum, but never below the safety floor of
+    /// headers that must keep moving (CPU fan, CPU OPT, AIO pump).
+    pub fn effective_min(&self) -> f32 {
+        let floor = match (self.kind, self.channel) {
+            (FanKind::Mobo, 2) | (FanKind::Mobo, 5) => 20.0,
+            (FanKind::Mobo, 7) => 50.0,
+            _ => 0.0,
+        };
+        self.min_duty.max(floor)
+    }
+}
+
+impl Config {
+    /// Make sure all 7 motherboard headers exist in the working fans, copying curve and
+    /// filter of an existing fan so they start with something sensible.
+    pub fn add_mobo_fans(&mut self) {
+        let tmpl = self.fans.first().cloned();
+        for (i, name) in crate::sensors::superio::HEADER_NAMES.iter().enumerate() {
+            let ch = i as u8 + 1;
+            if self.fans.iter().any(|f| f.kind == FanKind::Mobo && f.channel == ch) {
+                continue;
+            }
+            let mut f = tmpl.clone().unwrap_or_else(|| FanCfg {
+                name: String::new(),
+                channel: ch,
+                kind: FanKind::Mobo,
+                source: Source::Sensor("cpu.tctl".into()),
+                curve: crate::curve::Curve::new(vec![(20.0, 25.0), (60.0, 40.0), (85.0, 100.0)]),
+                filter: Default::default(),
+                min_duty: 0.0,
+                max_duty: 100.0,
+            });
+            f.name = name.to_string();
+            f.channel = ch;
+            f.kind = FanKind::Mobo;
+            self.fans.push(f);
+        }
+        self.sync_active_profile();
+    }
+}
+
+impl FanKind {
+    pub fn is_nzxt(&self) -> bool {
+        *self == FanKind::Nzxt
+    }
+    pub fn max_channel(self) -> u8 {
+        match self {
+            FanKind::Nzxt => 3,
+            FanKind::Mobo => 7,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FanCfg {
     pub name: String,
-    /// Smart Device channel, 1..=3.
+    /// Output channel: Smart Device 1..=3, or motherboard header 1..=7 (see `kind`).
     pub channel: u8,
+    #[serde(default, skip_serializing_if = "FanKind::is_nzxt")]
+    pub kind: FanKind,
     pub source: Source,
     pub curve: Curve,
     #[serde(default)]
@@ -202,6 +269,9 @@ pub struct Config {
     pub keepalive_s: f32,
     /// Optional explicit path of the PawnIO AMDFamily17.bin module.
     pub pawnio_module: Option<String>,
+    /// Drive the motherboard fan headers (Super I/O). Off by default: opt-in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mobo_fans: bool,
     /// Working copy of the fans: what the control loop uses right now.
     pub fans: Vec<FanCfg>,
     pub lighting: Vec<LedCfg>,
@@ -227,6 +297,7 @@ impl Default for Config {
             .map(|(c, n)| FanCfg {
                 name: (*n).into(),
                 channel: *c,
+                kind: FanKind::Nzxt,
                 source: Source::Sensor("cpu.tctl".into()),
                 curve: curve.clone(),
                 filter: FilterCfg::default(),
@@ -238,7 +309,7 @@ impl Default for Config {
             LedCfg::fixed(1, "FF5000", 1.0),
             LedCfg::fixed(2, "FF5000", 1.0),
         ];
-        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, fans, lighting, profiles: Vec::new(), active_profile: String::new() };
+        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, fans, lighting, profiles: Vec::new(), active_profile: String::new() };
         cfg.active_profile = crate::profiles::BALANCED.into();
         cfg.fans = crate::profiles::preset_fans(crate::profiles::BALANCED, &cfg.fans).unwrap_or_default();
         cfg
@@ -340,11 +411,11 @@ impl Config {
         }
         let mut seen = std::collections::HashSet::new();
         for f in &self.fans {
-            if !(1..=3).contains(&f.channel) {
-                bail!("fan '{}': channel must be 1..3", f.name);
+            if !(1..=f.kind.max_channel()).contains(&f.channel) {
+                bail!("fan '{}': channel must be 1..{}", f.name, f.kind.max_channel());
             }
-            if !seen.insert(f.channel) {
-                bail!("fan channel {} is configured twice", f.channel);
+            if !seen.insert((f.kind, f.channel)) {
+                bail!("fan channel {} ({:?}) is configured twice", f.channel, f.kind);
             }
             f.curve.validate().map_err(|e| anyhow::anyhow!("fan '{}': {e}", f.name))?;
             if f.min_duty > f.max_duty || f.min_duty < 0.0 || f.max_duty > 100.0 {

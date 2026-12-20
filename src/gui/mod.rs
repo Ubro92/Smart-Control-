@@ -3,6 +3,7 @@
 //! status file the background process publishes while this window is open.
 
 mod curve_editor;
+mod board;
 mod fans;
 mod leds;
 mod lighting;
@@ -22,6 +23,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(350);
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
+    Board,
     Fans,
     Lighting,
     General,
@@ -183,7 +185,7 @@ impl eframe::App for App {
         let narrow = ui.available_width() < 760.0;
 
         let nav = |ui: &mut egui::Ui, tab: &mut Tab| {
-            for (t, label) in [(Tab::Fans, "Ventole"), (Tab::Lighting, "Illuminazione"), (Tab::General, "Generale")] {
+            for (t, label) in [(Tab::Fans, "Ventole"), (Tab::Board, "Scheda madre"), (Tab::Lighting, "Illuminazione"), (Tab::General, "Generale")] {
                 if theme::chip(ui, *tab == t, label).clicked() {
                     *tab = t;
                 }
@@ -220,6 +222,7 @@ impl eframe::App for App {
                 ui.add_space(4.0);
                 match self.tab {
                     Tab::Fans => self.fans_tab(ui),
+                    Tab::Board => self.board_tab(ui),
                     Tab::Lighting => self.lighting_tab(ui),
                     Tab::General => self.general_tab(ui),
                 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Motherboard fan control (opt-in, "Scheda madre" tab): CPU Fan, Chassis Fan 1-4, CPU OPT and AIO Pump of the ASUS TUF GAMING B650-PLUS WIFI, through the Nuvoton NCT6799D Super I/O (PawnIO `LpcIO` module, register map ported from LibreHardwareMonitor).
+- Live RPM/duty of every header and the board temperatures (`mobo.temp.*`) are exposed as sensors.
+- Safety: CPU Fan/CPU OPT never below 20%, AIO Pump never below 50%; original BIOS mode is restored on exit, when the option is turned off, and on panic.
+- Fans have a `kind` (`nzxt` default, `mobo`); profiles and presets apply to both.
+
 ## 0.3.0
 - New: fan profiles. Three built-in presets (Silenzioso, Bilanciato, Prestazioni) plus your own. The settings you used before (the CAM import) are kept as the profile "Personalizzato"; edits made while one of your profiles is active are stored in it, edits to a preset can be saved as a new profile.
 - New: lighting per device and per LED. Each fan/strip on a channel can have its own colour, a gradient, or individually painted LEDs (`super-fixed`, plus `super-breathing`); the controller's accessories are detected automatically. Packets verified byte-for-byte against liquidctl.

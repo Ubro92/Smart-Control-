@@ -5,6 +5,7 @@
 
 pub mod nvml;
 pub mod pawnio;
+pub mod superio;
 pub mod winmutex;
 
 use anyhow::Result;
@@ -16,17 +17,18 @@ pub trait SensorProvider {
 }
 
 pub struct SensorHub {
+    sio: Option<superio::SharedSio>,
     providers: Vec<Box<dyn SensorProvider>>,
     last_err: HashMap<&'static str, String>,
 }
 
 impl SensorHub {
     pub fn new(providers: Vec<Box<dyn SensorProvider>>) -> Self {
-        Self { providers, last_err: HashMap::new() }
+        Self { sio: None, providers, last_err: HashMap::new() }
     }
 
     /// Try every known provider; unavailable ones are logged and skipped.
-    pub fn detect(pawnio_module: Option<&str>) -> Self {
+    pub fn detect(pawnio_module: Option<&str>, mobo: bool) -> Self {
         let mut p: Vec<Box<dyn SensorProvider>> = Vec::new();
         match pawnio::AmdCpu::new(pawnio_module) {
             Ok(s) => {
@@ -42,7 +44,30 @@ impl SensorHub {
             }
             Err(e) => crate::warn!("NVIDIA GPU sensor unavailable: {e:#}"),
         }
-        Self::new(p)
+        let mut hub = Self::new(p);
+        if mobo {
+            hub.enable_mobo();
+        }
+        hub
+    }
+
+    /// Detect the motherboard Super I/O chip (fan speeds, temperatures, fan control).
+    pub fn enable_mobo(&mut self) {
+        if self.sio.is_some() {
+            return;
+        }
+        match superio::open(None) {
+            Ok(s) => {
+                crate::info!("sensor provider active: motherboard {} (Super I/O)", s.borrow().chip);
+                self.providers.push(Box::new(superio::SioSensors(s.clone())));
+                self.sio = Some(s);
+            }
+            Err(e) => crate::warn!("motherboard Super I/O unavailable: {e:#}"),
+        }
+    }
+
+    pub fn sio(&self) -> Option<superio::SharedSio> {
+        self.sio.clone()
     }
 
     pub fn is_empty(&self) -> bool {
