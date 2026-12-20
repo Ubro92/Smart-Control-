@@ -48,6 +48,20 @@ impl<T: HidTransport> Runner<T> {
         Runner { cfg, engine, connect, dev: None, last_connect_try: None, last_send: f64::MIN / 2.0, last_t: None }
     }
 
+    /// Apply edited settings without restarting: lighting is re-sent, curves take effect
+    /// on the next tick (fan state is kept so the speed does not jump).
+    pub fn reload(&mut self, cfg: Config) {
+        self.engine.reload(&cfg);
+        if let Some(d) = self.dev.as_mut() {
+            if let Err(e) = apply_lighting(d, &cfg) {
+                warn!("could not apply the new lighting: {e:#}");
+            }
+        }
+        self.cfg = cfg;
+        self.engine.invalidate_sent();
+        info!("settings reloaded");
+    }
+
     fn try_connect(&mut self, t: f64) {
         if let Some(last) = self.last_connect_try {
             if t - last < RECONNECT_EVERY_S {
@@ -267,6 +281,21 @@ mod tests {
         let rep = r.runner.step(0.0, &HashMap::new());
         assert!(rep.outcomes[0].failsafe);
         assert_eq!(duty_writes(&r.hid), vec![60]);
+    }
+
+    #[test]
+    fn reload_changes_curve_and_lighting_without_reconnecting() {
+        let mut r = rig();
+        r.runner.step(0.0, &temp(40.0));
+        let before = color_writes(&r.hid);
+        let mut cfg = r.runner.cfg.clone();
+        cfg.fans[0].curve = crate::curve::Curve(vec![(0.0, 50.0), (100.0, 50.0)]);
+        cfg.lighting[0].colors = vec!["00FF00".into()];
+        r.runner.reload(cfg);
+        assert_eq!(color_writes(&r.hid), before + 1);
+        r.runner.step(1.0, &temp(40.0));
+        assert_eq!(*r.connects.borrow(), 1);
+        assert!(duty_writes(&r.hid).iter().any(|d| *d > 0), "new curve is used");
     }
 
     #[test]

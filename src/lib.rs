@@ -1,12 +1,18 @@
 //! CamLite - lightweight fan-curve and RGB controller for NZXT Smart Device V2.
 
+pub mod autostart;
 pub mod cam_import;
 pub mod config;
+pub mod console;
 pub mod curve;
 pub mod device;
 pub mod elevate;
 pub mod engine;
 pub mod filter;
+pub mod gui;
 pub mod log;
 pub mod runner;
+pub mod status;
+#[cfg(windows)]
+pub mod tray;
 pub mod sensors;

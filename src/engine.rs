@@ -77,6 +77,25 @@ impl Engine {
             .collect()
     }
 
+    /// Apply a new configuration while running. Fans on the same channel keep their
+    /// smoothing/slew state, so editing a curve does not make the speed jump.
+    pub fn reload(&mut self, cfg: &Config) {
+        let mut old: Vec<FanRuntime> = std::mem::take(&mut self.fans);
+        self.fans = cfg
+            .fans
+            .iter()
+            .map(|f| {
+                let filter = old
+                    .iter()
+                    .position(|o| o.cfg.channel == f.channel)
+                    .map(|i| old.swap_remove(i).filter)
+                    .unwrap_or_default();
+                FanRuntime { cfg: f.clone(), filter, failsafe: false }
+            })
+            .collect();
+        self.failsafe_duty = cfg.failsafe_duty;
+    }
+
     /// After a reconnect / resume: make the next tick send every duty again.
     pub fn invalidate_sent(&mut self) {
         for f in &mut self.fans {

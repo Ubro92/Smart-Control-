@@ -1,14 +1,18 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use anyhow::{anyhow, bail, Context, Result};
 use camlite::config::{parse_hex_color, Config};
 use camlite::device::hid::{open_smart_device, HidApiTransport};
 use camlite::device::nzxt_sdv2::{self, scale_color, Speed, SmartDevice2};
 use camlite::elevate;
 use camlite::runner::Runner;
+use camlite::sensors::winmutex::NamedMutex;
 use camlite::sensors::SensorHub;
+use camlite::status::{self, FanLive, StatusFile};
 use camlite::{cam_import, info, log, warn};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const HELP: &str = "\
@@ -16,9 +20,11 @@ camlite - lightweight fan curve + RGB controller for NZXT Smart Device V2
 
 USAGE:
   camlite [run] [--config FILE] [-v] [--no-elevate]
-                                        run the fan-curve loop (applies lighting at start);
-                                        double-clicking the exe does exactly this
+                                        run in the background with a tray icon (fan curves + lighting);
+                                        double-clicking the exe does exactly this, and double-clicking
+                                        it again opens the settings window
                                         settings.json and camlite.log live next to the exe (portable)
+  camlite gui [--config FILE]           open the settings window (curves, sensors, colours)
   camlite sensors                       list available temperature sensors and values
   camlite status                        detect the Smart Device, show firmware, accessories, fan RPM
   camlite fan <1|2|3|all> <duty%>       set a fixed fan duty once
@@ -27,7 +33,7 @@ USAGE:
   camlite import-cam <dir> [-o FILE]    build a config from NZXT CAM's JSON files
                                         (dir = %APPDATA%\\NZXT CAM\\DataStorage\\latest\\user)
   camlite init-config [FILE]            write default settings
-  camlite autostart <on|off>            optional: start at logon (elevated) via Task Scheduler;
+  camlite autostart <on|off|status>   optional: start at logon (elevated) via Task Scheduler;
                                         run once from an Administrator prompt, no files installed
 
 Close NZXT CAM (and disable its autostart) before using camlite: two programs must not
@@ -61,6 +67,41 @@ fn connect() -> Result<Dev> {
     Ok(dev)
 }
 
+const INSTANCE_MUTEX: &str = "Local\\CamLiteSingleInstance";
+
+fn mtime(p: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+/// Launch the settings window as its own process (keeps the resident process tiny).
+fn spawn_gui(path: &Path) {
+    if status::gui_open() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    if let Err(e) = std::process::Command::new(exe).arg("gui").arg("--config").arg(path).spawn() {
+        warn!("cannot open the settings window: {e}");
+    }
+}
+
+fn parse_config_arg(args: &[String]) -> Result<PathBuf> {
+    let mut path = default_config_path();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--config" | "-c" => path = PathBuf::from(it.next().ok_or_else(|| anyhow!("--config needs a path"))?),
+            other => bail!("unknown option '{other}'"),
+        }
+    }
+    Ok(path)
+}
+
+fn cmd_gui(args: &[String]) -> Result<()> {
+    let path = parse_config_arg(args)?;
+    log::init(Some(&exe_dir().join("camlite.log")));
+    camlite::gui::run(path)
+}
+
 fn cmd_run(args: &[String]) -> Result<()> {
     let mut path = default_config_path();
     let mut verbose = false;
@@ -76,6 +117,13 @@ fn cmd_run(args: &[String]) -> Result<()> {
     }
     log::init(Some(&exe_dir().join("camlite.log")));
 
+    // Already running (even elevated, which a normal process cannot open): show the settings instead.
+    if NamedMutex::open_unique(INSTANCE_MUTEX).is_none() {
+        info!("CamLite is already running: opening the settings window");
+        spawn_gui(&path);
+        return Ok(());
+    }
+
     // The CPU temperature needs administrator rights: ask for them (UAC) instead of failing.
     if !no_elevate && !elevate::is_elevated() {
         let exe = std::env::current_exe()?;
@@ -87,12 +135,14 @@ fn cmd_run(args: &[String]) -> Result<()> {
         }
         warn!("administrator rights declined: the CPU temperature will not be readable (use --no-elevate to skip this prompt)");
     }
+    // Held for the whole run (the check above released its handle at once).
+    let _instance = NamedMutex::open_unique(INSTANCE_MUTEX);
+
     let (cfg, created) = Config::load_or_create(&path)?;
     if created {
         info!("first run: wrote default settings to {}", path.display());
     }
     info!("CamLite {} started, settings {}", env!("CARGO_PKG_VERSION"), path.display());
-    info!("running: stop with Ctrl+C (fans go to the failsafe duty); closing the window with X leaves them at the last duty");
 
     let channels: Vec<u8> = cfg.fans.iter().map(|f| f.channel).collect();
     let failsafe = cfg.failsafe_duty.round() as u8;
@@ -115,21 +165,102 @@ fn cmd_run(args: &[String]) -> Result<()> {
         let stop = stop.clone();
         ctrlc::set_handler(move || stop.store(true, Ordering::SeqCst)).context("cannot install Ctrl+C handler")?;
     }
+    let tooltip = Arc::new(Mutex::new(String::from("CamLite")));
 
+    #[cfg(windows)]
+    {
+        let (s2, t2, p2) = (stop.clone(), tooltip.clone(), path.clone());
+        let worker = std::thread::spawn(move || {
+            if let Err(e) = engine_loop(&p2, cfg, &s2, &t2, verbose) {
+                log::write("ERROR", &format!("{e:#}"));
+            }
+            s2.store(true, Ordering::SeqCst); // if the loop ended, take the tray down with it
+        });
+        let p3 = path.clone();
+        camlite::tray::run(stop.clone(), tooltip, move || spawn_gui(&p3));
+        stop.store(true, Ordering::SeqCst);
+        let _ = worker.join();
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        info!("running: stop with Ctrl+C (fans go to the failsafe duty)");
+        engine_loop(&path, cfg, &stop, &tooltip, verbose)
+    }
+}
+
+fn tooltip_text(readings: &std::collections::HashMap<String, f32>, outcomes: &[camlite::engine::FanOutcome], connected: bool) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(t) = readings.get("cpu.tctl") {
+        parts.push(format!("CPU {t:.0}°C"));
+    }
+    if let Some(t) = readings.get("gpu.0.temp") {
+        parts.push(format!("GPU {t:.0}°C"));
+    }
+    let fans: Vec<String> = outcomes.iter().map(|o| format!("{} {}%", o.name, o.duty)).collect();
+    parts.push(fans.join(" "));
+    if !connected {
+        parts.push("controller non trovato".into());
+    }
+    let mut text = format!("CamLite - {}", parts.join(" | "));
+    while text.encode_utf16().count() > 120 {
+        text.pop();
+    }
+    text
+}
+
+fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<String>, verbose: bool) -> Result<()> {
+    let failsafe = cfg.failsafe_duty.round() as u8;
     let mut hub = SensorHub::detect(cfg.pawnio_module.as_deref());
     if hub.is_empty() {
         warn!("no sensor provider available: fans will run at the failsafe duty ({failsafe}%)");
     }
-    let poll = Duration::from_millis(cfg.poll_ms);
+    let mut poll = Duration::from_millis(cfg.poll_ms);
     let mut runner = Runner::new(cfg, Box::new(connect));
+    let mut cfg_mtime = mtime(path);
 
     let start = Instant::now();
     let mut last_summary = Instant::now() - Duration::from_secs(3600);
     let mut last_duty: Vec<(u8, u8)> = Vec::new();
 
     while !stop.load(Ordering::SeqCst) {
+        // Settings edited (by the window or by hand): apply them live.
+        let m = mtime(path);
+        if m != cfg_mtime {
+            cfg_mtime = m;
+            match Config::load(path) {
+                Ok(c) => {
+                    poll = Duration::from_millis(c.poll_ms);
+                    runner.reload(c);
+                }
+                Err(e) => warn!("settings not reloaded, keeping the previous ones: {e:#}"),
+            }
+        }
+
         let readings = hub.read_all();
         let report = runner.step(start.elapsed().as_secs_f64(), &readings);
+
+        if let Ok(mut t) = tooltip.lock() {
+            *t = tooltip_text(&readings, &report.outcomes, report.connected);
+        }
+        if status::gui_open() {
+            status::write_status(&StatusFile {
+                connected: report.connected,
+                sensors: readings.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+                fans: report
+                    .outcomes
+                    .iter()
+                    .map(|o| FanLive {
+                        channel: o.channel,
+                        name: o.name.clone(),
+                        temp: o.smoothed_temp,
+                        target: o.target_duty,
+                        duty: o.duty,
+                        failsafe: o.failsafe,
+                    })
+                    .collect(),
+            });
+        }
 
         let current: Vec<(u8, u8)> = report.outcomes.iter().map(|o| (o.channel, o.duty)).collect();
         let now = Instant::now();
@@ -154,7 +285,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
         }
         last_duty = current;
 
-        // sleep in small slices so Ctrl+C is handled promptly
+        // sleep in small slices so a stop request is handled promptly
         let deadline = Instant::now() + poll;
         while Instant::now() < deadline && !stop.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(50));
@@ -253,21 +384,12 @@ fn cmd_color(args: &[String]) -> Result<()> {
 }
 
 fn cmd_autostart(args: &[String]) -> Result<()> {
-    let exe = std::env::current_exe()?;
-    let out = match args.first().map(|s| s.as_str()) {
-        Some("on") => std::process::Command::new("schtasks")
-            .args(["/Create", "/TN", "CamLite", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F", "/TR"])
-            .arg(format!("\"{}\" run", exe.display()))
-            .output(),
-        Some("off") => std::process::Command::new("schtasks").args(["/Delete", "/TN", "CamLite", "/F"]).output(),
-        _ => bail!("usage: camlite autostart <on|off>"),
+    match args.first().map(|s| s.as_str()) {
+        Some("on") => println!("{}", camlite::autostart::set_enabled(true)?),
+        Some("off") => println!("{}", camlite::autostart::set_enabled(false)?),
+        Some("status") => println!("{}", if camlite::autostart::is_enabled() { "on" } else { "off" }),
+        _ => bail!("usage: camlite autostart <on|off|status>"),
     }
-    .context("cannot run schtasks (Windows only)")?;
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    if !out.status.success() {
-        bail!("schtasks failed (run from an Administrator prompt): {}", text.trim());
-    }
-    println!("{}", text.trim());
     Ok(())
 }
 
@@ -291,20 +413,17 @@ fn cmd_import(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Keep the console open so the message can be read when launched by double-click.
-fn pause_for_enter() {
-    eprintln!("\nPremi Invio per chiudere...");
-    let mut line = String::new();
-    let _ = std::io::stdin().read_line(&mut line);
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // Double-click (no arguments) starts the controller, like CAM would.
-    let launched_plain = args.is_empty();
+    // The release exe has no console: borrow the terminal's one for command-line commands.
+    let windowed = matches!(args.first().map(|s| s.as_str()), None | Some("run") | Some("gui"));
+    if !windowed {
+        camlite::console::attach_parent_console();
+    }
     let res = match args.first().map(|s| s.as_str()) {
         None => cmd_run(&[]),
         Some("run") => cmd_run(&args[1..]),
+        Some("gui") => cmd_gui(&args[1..]),
         Some("sensors") => cmd_sensors(),
         Some("status") => cmd_status(),
         Some("fan") => cmd_fan(&args[1..]),
@@ -328,9 +447,11 @@ fn main() {
         Some(other) => Err(anyhow!("unknown command '{other}'\n\n{HELP}")),
     };
     if let Err(e) = res {
-        log::write("ERROR", &format!("{e:#}"));
-        if launched_plain {
-            pause_for_enter();
+        let text = format!("{e:#}");
+        log::write("ERROR", &text);
+        if windowed {
+            // no console to read: show the problem in a dialog
+            camlite::console::message_box("CamLite", &text);
         }
         std::process::exit(1);
     }

@@ -4,8 +4,17 @@ Sostituto leggero di NZXT CAM: controlla **curve ventole** e **RGB** dello Smart
 (es. ventole AER 2 + striscia V2). Un solo eseguibile da ~0,6 MB, nessuna interfaccia
 pesante, nessun Chromium.
 
-> Stato: **fase 1** (motore + riga di comando). Tray icon e finestra di configurazione,
-> ventole/RGB della scheda madre e RGB della RAM arrivano nelle fasi successive.
+> Stato: **fase 2** (motore + tray icon + finestra impostazioni). Ventole/RGB della scheda madre,
+> RGB della RAM e colore per singola ventola arrivano nelle fasi successive.
+
+## Uso rapido
+
+1. Chiudi NZXT CAM e disattivane l'avvio automatico (due programmi non possono pilotare lo stesso hub).
+2. Installa il driver PawnIO (https://pawnio.eu) se vuoi leggere la CPU.
+3. Doppio clic su `camlite.exe`: conferma la richiesta UAC. Compare l'icona nella tray (vicino all'orologio);
+   passandoci sopra il mouse vedi temperature e velocità.
+4. **Doppio clic sull'icona** (oppure doppio clic di nuovo sull'exe) apre le impostazioni: curve, sensori,
+   colori, avvio automatico. Ogni modifica si applica subito. Per uscire: tasto destro sull'icona → Esci.
 
 ## Cosa fa di diverso da CAM
 
@@ -92,9 +101,10 @@ senza colori (spectrum-wave, rainbow-*) non ha effetto.
 
 ## Cose da sapere
 
-* Doppio clic su `camlite.exe` = `camlite run`. Per fermarlo usa **Ctrl+C**: chiudendo la finestra con la X
-  il processo viene terminato e le ventole restano all'ultimo duty (la tray icon, fase 2, risolverà questo).
-* Se parte ma qualcosa non va, la finestra resta aperta con l'errore, che finisce anche in `camlite.log`.
+* Doppio clic su `camlite.exe` = `camlite run` (tray icon, nessuna finestra console). Si ferma con
+  tasto destro sull'icona → Esci (ventole a `failsafe_duty`).
+* Se all'avvio qualcosa non va compare una finestra di errore, che finisce anche in `camlite.log`.
+* I comandi da terminale (`camlite sensors`, `status`, ...) funzionano ancora: lanciali da un prompt dei comandi.
 * I percorsi Windows (accesso HID al controller e PawnIO) sono compilati ed eseguiti solo su
   Windows: sono stati scritti seguendo liquidctl e le API ufficiali di PawnIO, ma la prima prova
   reale è sul tuo PC. Se qualcosa non va mandami l'output dei comandi sopra e `camlite.log`.

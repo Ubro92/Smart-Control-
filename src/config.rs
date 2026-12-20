@@ -253,7 +253,10 @@ impl Config {
 
     pub fn save(&self, path: &Path) -> Result<()> {
         let text = compact_pairs(&serde_json::to_string_pretty(self)?);
-        std::fs::write(path, text + "\n").with_context(|| format!("cannot write {}", path.display()))
+        // write + rename so the running process never reads a half-written file
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, text + "\n").with_context(|| format!("cannot write {}", tmp.display()))?;
+        std::fs::rename(&tmp, path).with_context(|| format!("cannot replace {}", path.display()))
     }
 
     pub fn validate(&self) -> Result<()> {

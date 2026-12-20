@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+- New: settings window (`camlite gui`, or double-click the exe again, or tray icon double-click): drag-and-drop fan curves, sensor selection per fan (single / hottest / average / weighted), lighting effect, colours, speed and brightness per LED channel, autostart toggle, safety and smoothing options.
+- New: the background process now lives in the system tray (tooltip shows CPU/GPU temperature and fan duty). No console window in the release build; errors are shown in a dialog.
+- New: settings are hot-reloaded: any change (from the window or by editing `settings.json`) applies immediately, without restarting and without the fan speed jumping.
+- New: single instance. Starting the exe while it already runs opens the settings window instead.
+- The window is a separate process, so the resident one stays small; live values are shared through a small temp-folder file only while the window is open.
+- Settings are saved atomically (write + rename).
+- `camlite autostart status` added.
+
 ## 0.1.4
 
 - New: when started without administrator rights, `run` (and double-click) now asks for them through the
