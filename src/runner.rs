@@ -29,6 +29,10 @@ pub struct StepReport {
 
 pub fn apply_lighting<T: HidTransport>(dev: &mut SmartDevice2<T>, cfg: &Config) -> Result<()> {
     for l in &cfg.lighting {
+        if crate::device::nzxt_sdv2::is_per_led_mode(&l.mode) {
+            apply_per_led(dev, l)?;
+            continue;
+        }
         let colors: Vec<_> = l
             .colors
             .iter()
@@ -37,6 +41,31 @@ pub fn apply_lighting<T: HidTransport>(dev: &mut SmartDevice2<T>, cfg: &Config) 
         dev.set_color(l.channel, &l.mode, &colors, Speed::parse(&l.speed)?)?;
         info!("LED channel {}: {} {:?} @ {:.0}%", l.channel, l.mode, l.colors, l.brightness * 100.0);
     }
+    Ok(())
+}
+
+/// Independent-LED lighting: each device (segment) on the channel gets its own colours.
+fn apply_per_led<T: HidTransport>(dev: &mut SmartDevice2<T>, l: &crate::config::LedCfg) -> Result<()> {
+    // Calibration helper: with the settings window open, light a single LED so the user can
+    // see which device it belongs to.
+    let test = l.test_led.filter(|_| crate::status::gui_open());
+    let colors = match test {
+        Some(k) => {
+            let mut v = vec![(0, 0, 0); k.min(crate::device::nzxt_sdv2::MAX_LEDS_PER_CHANNEL - 1)];
+            v.push((255, 255, 255));
+            v
+        }
+        None => l.per_led_colors()?,
+    };
+    if colors.is_empty() {
+        warn!("LED channel {}: no devices configured for {}, leaving it as is", l.channel, l.mode);
+        return Ok(());
+    }
+    if colors.len() > crate::device::nzxt_sdv2::MAX_LEDS_PER_CHANNEL {
+        warn!("LED channel {}: {} LEDs configured, only the first {} are driven", l.channel, colors.len(), crate::device::nzxt_sdv2::MAX_LEDS_PER_CHANNEL);
+    }
+    dev.set_leds(l.channel, &l.mode, &colors)?;
+    info!("LED channel {}: {} on {} device(s){}", l.channel, l.mode, l.segments.len(), if test.is_some() { " [calibration]" } else { "" });
     Ok(())
 }
 
@@ -199,6 +228,7 @@ mod tests {
         });
         let mut cfg = Config::default();
         cfg.fans.truncate(1); // channel 1 only, "cpu.tctl"
+        cfg.fans[0].curve = crate::curve::Curve(vec![(20.0, 0.0), (50.0, 0.0), (55.0, 10.0), (65.0, 30.0), (75.0, 55.0), (85.0, 100.0), (100.0, 100.0)]);
         cfg.lighting.truncate(1);
         Rig { hid, connects, fail_connect, runner: Runner::new(cfg, connect) }
     }
@@ -296,6 +326,23 @@ mod tests {
         r.runner.step(1.0, &temp(40.0));
         assert_eq!(*r.connects.borrow(), 1);
         assert!(duty_writes(&r.hid).iter().any(|d| *d > 0), "new curve is used");
+    }
+
+    #[test]
+    fn per_led_lighting_sends_one_colour_per_led() {
+        use crate::config::Segment;
+        let mut r = rig();
+        let mut cfg = r.runner.cfg.clone();
+        cfg.lighting[0].mode = "super-fixed".into();
+        cfg.lighting[0].segments = vec![
+            Segment { name: "A".into(), leds: 2, colors: vec!["FF0000".into()] },
+            Segment { name: "B".into(), leds: 3, colors: vec!["00FF00".into(), "0000FF".into()] },
+        ];
+        r.runner.step(0.0, &temp(40.0));
+        r.runner.reload(cfg);
+        let w = r.hid.borrow().writes.iter().rev().find(|w| w[0] == 0x22 && w[1] == 0x10).cloned().expect("per-LED packet");
+        // device order is G, R, B; LEDs 0-1 red, 2 green, 3 blue, 4 green
+        assert_eq!(&w[4..4 + 15], &[0, 255, 0, 0, 255, 0, 255, 0, 0, 0, 0, 255, 255, 0, 0][..]);
     }
 
     #[test]

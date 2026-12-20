@@ -153,6 +153,42 @@ pub fn color_packet(cid: u8, mode: &str, colors: &[(u8, u8, u8)], speed: Speed) 
     Ok(pkt(&b))
 }
 
+/// Per-LED ("super") modes: each LED gets its own colour, up to 40 per channel.
+pub const MAX_LEDS_PER_CHANNEL: usize = 40;
+
+/// (mode, mod3) bytes for the independent-LED modes.
+fn super_mode(name: &str) -> Option<(u8, u8)> {
+    match name {
+        "super-fixed" => Some((0x01, 0x00)),
+        "super-breathing" => Some((0x03, 0x19)),
+        _ => None,
+    }
+}
+
+pub fn is_per_led_mode(name: &str) -> bool {
+    super_mode(name).is_some()
+}
+
+/// Packets for an independent-LED mode: first 20 colours, remaining 20 colours, then the
+/// "apply" report. `colors` are (R, G, B) in LED order along the channel; missing LEDs are off.
+pub fn per_led_packets(cid: u8, mode: &str, colors: &[(u8, u8, u8)]) -> Result<Vec<Packet>> {
+    let (mval, mod3) = super_mode(mode).ok_or_else(|| anyhow::anyhow!("'{mode}' is not a per-LED mode (super-fixed | super-breathing)"))?;
+    if colors.is_empty() {
+        bail!("per-LED mode needs at least one colour");
+    }
+    let mut leds: Vec<u8> = Vec::with_capacity(MAX_LEDS_PER_CHANNEL * 3);
+    for (r, g, b) in colors.iter().take(MAX_LEDS_PER_CHANNEL) {
+        leds.extend_from_slice(&[*g, *r, *b]); // device order is G, R, B
+    }
+    leds.resize(MAX_LEDS_PER_CHANNEL * 3, 0);
+    let mut first = vec![0x22, 0x10, cid, 0x00];
+    first.extend_from_slice(&leds[..60]);
+    let mut second = vec![0x22, 0x11, cid, 0x00];
+    second.extend_from_slice(&leds[60..]);
+    let apply = [0x22, 0xa0, cid, 0x00, mval, mod3, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x32, 0x00, 0x00, 0x01];
+    Ok(vec![pkt(&first), pkt(&second), pkt(&apply)])
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FanStatus {
     /// 0 = not connected, 1 = DC, 2 = PWM
@@ -293,6 +329,14 @@ impl<T: HidTransport> SmartDevice2<T> {
         self.t.write(&p)
     }
 
+    /// Independent LEDs (`super-fixed` / `super-breathing`): one colour per LED along the channel.
+    pub fn set_leds(&mut self, channel: u8, mode: &str, colors: &[(u8, u8, u8)]) -> Result<()> {
+        for p in per_led_packets(led_cid(channel)?, mode, colors)? {
+            self.t.write(&p)?;
+        }
+        Ok(())
+    }
+
     /// Wait up to `timeout_ms` for a status report (fan RPM / duty).
     pub fn read_status(&mut self, timeout_ms: i32) -> Result<Option<Status>> {
         let mut buf = [0u8; REPORT_LEN];
@@ -390,6 +434,16 @@ mod tests {
         assert_eq!(color_packet(1, "breathing", &[(255, 0, 0), (0, 0, 255)], Speed::Faster).unwrap().to_vec(), g("breathing_led1_faster")[0]);
         assert_eq!(color_packet(1, "candle", &[(1, 2, 3)], sp).unwrap().to_vec(), g("candle_led1")[0]);
         assert_eq!(color_packet(1, "marquee-5", &[(10, 20, 30)], sp).unwrap().to_vec(), g("marquee5_led1")[0]);
+    }
+
+    #[test]
+    fn per_led_packets_match_liquidctl() {
+        let cols: Vec<(u8, u8, u8)> = (0..26u32).map(|i| ((i * 6) as u8, (255 - i * 5) as u8, ((i * 13) % 256) as u8)).collect();
+        let ours: Vec<Vec<u8>> = per_led_packets(1, "super-fixed", &cols).unwrap().iter().map(|p| p.to_vec()).collect();
+        assert_eq!(ours, g("super_fixed_led1_26"));
+        let ours: Vec<Vec<u8>> = per_led_packets(2, "super-breathing", &cols[..5]).unwrap().iter().map(|p| p.to_vec()).collect();
+        assert_eq!(ours, g("super_breathing_led2_5"));
+        assert!(per_led_packets(1, "fixed", &cols).is_err());
     }
 
     #[test]

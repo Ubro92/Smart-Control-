@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+- New: fan profiles. Three built-in presets (Silenzioso, Bilanciato, Prestazioni) plus your own. The settings you used before (the CAM import) are kept as the profile "Personalizzato"; edits made while one of your profiles is active are stored in it, edits to a preset can be saved as a new profile.
+- New: lighting per device and per LED. Each fan/strip on a channel can have its own colour, a gradient, or individually painted LEDs (`super-fixed`, plus `super-breathing`); the controller's accessories are detected automatically. Packets verified byte-for-byte against liquidctl.
+- New: LED calibration helper (lights one LED at a time) because the LED count of some devices is not documented. Defaults: AER RGB 2 = 8, F-series = 16, HUE 2 strip 300 mm = 12.
+- Redesigned settings window: sidebar (top bar when narrow), rounded cards, chip selectors, curve plot that fills the window, status indicator.
+- Settings: new `profiles` and `active_profile`, `segments` and `test_led` per LED channel (all optional, older files keep working).
+
 ## 0.2.0
 - New: settings window (`camlite gui`, or double-click the exe again, or tray icon double-click): drag-and-drop fan curves, sensor selection per fan (single / hottest / average / weighted), lighting effect, colours, speed and brightness per LED channel, autostart toggle, safety and smoothing options.
 - New: the background process now lives in the system tray (tooltip shows CPU/GPU temperature and fan duty). No console window in the release build; errors are shown in a dialog.

@@ -26,10 +26,10 @@ pub fn add_point(curve: &mut Curve, t: f32, d: f32) -> bool {
 }
 
 /// Returns true when the curve was modified. `live` = (current smoothed temp, current duty).
-pub fn curve_editor(ui: &mut egui::Ui, id: egui::Id, curve: &mut Curve, live: Option<(f32, f32)>) -> bool {
+pub fn curve_editor(ui: &mut egui::Ui, id: egui::Id, curve: &mut Curve, live: Option<(f32, f32)>, height: f32) -> bool {
     let mut changed = false;
-    let width = ui.available_width().clamp(280.0, 720.0);
-    let (resp, painter) = ui.allocate_painter(Vec2::new(width, 230.0), Sense::click());
+    let width = ui.available_width().max(260.0);
+    let (resp, painter) = ui.allocate_painter(Vec2::new(width, height), Sense::click());
     let outer = resp.rect;
     let plot = Rect::from_min_max(outer.min + Vec2::new(34.0, 8.0), outer.max - Vec2::new(10.0, 22.0));
 
@@ -104,7 +104,7 @@ pub fn curve_editor(ui: &mut egui::Ui, id: egui::Id, curve: &mut Curve, live: Op
             painter.text(
                 center + Vec2::new(0.0, -12.0),
                 egui::Align2::CENTER_BOTTOM,
-                format!("{}°C → {}%", t as i32, d as i32),
+                format!("{}°C: {}%", t as i32, d as i32),
                 egui::FontId::proportional(12.0),
                 text,
             );

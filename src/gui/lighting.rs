@@ -1,0 +1,268 @@
+//! "Illuminazione" tab: effects per channel, or a colour for every device / LED.
+
+use super::{leds, theme, App};
+use crate::config::{parse_hex_color, LedCfg};
+use crate::device::nzxt_sdv2::{is_per_led_mode, MAX_LEDS_PER_CHANNEL, MODES};
+use eframe::egui;
+
+const SPEEDS: [(&str, &str); 5] =
+    [("slowest", "Molto lenta"), ("slower", "Lenta"), ("normal", "Normale"), ("faster", "Veloce"), ("fastest", "Molto veloce")];
+const PALETTE: [[u8; 3]; 9] = [
+    [255, 80, 0],
+    [255, 255, 255],
+    [255, 0, 0],
+    [255, 200, 0],
+    [0, 255, 0],
+    [0, 255, 255],
+    [0, 80, 255],
+    [160, 0, 255],
+    [0, 0, 0],
+];
+
+fn mode_label(name: &str) -> String {
+    match name {
+        "off" => "Spento".into(),
+        "fixed" => "Colore fisso".into(),
+        "fading" => "Dissolvenza".into(),
+        "spectrum-wave" => "Onda spettro".into(),
+        "pulse" => "Impulso".into(),
+        "breathing" => "Respiro".into(),
+        "candle" => "Candela".into(),
+        "starry-night" => "Notte stellata".into(),
+        "rainbow-flow" => "Flusso arcobaleno".into(),
+        "super-rainbow" => "Super arcobaleno".into(),
+        "rainbow-pulse" => "Impulso arcobaleno".into(),
+        other => other.replace('-', " "),
+    }
+}
+
+fn is_fan(name: &str) -> bool {
+    name.contains("AER") || name.starts_with('F') && name.contains("RGB")
+}
+
+impl App {
+    pub(super) fn lighting_tab(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
+        if self.cfg.lighting.is_empty() {
+            self.cfg.lighting.push(LedCfg::fixed(1, "FF5000", 1.0));
+            changed = true;
+        }
+        let accessories = self.live.as_ref().map(|s| s.accessories.clone()).unwrap_or_default();
+        let have_live = self.live.as_ref().is_some_and(|s| s.connected);
+
+        for idx in 0..self.cfg.lighting.len() {
+            // keep per-device segments in step with what is plugged in
+            if is_per_led_mode(&self.cfg.lighting[idx].mode) {
+                changed |= leds::sync_segments(&mut self.cfg.lighting[idx], &accessories);
+            }
+            let channel = self.cfg.lighting[idx].channel;
+            let title = format!("Canale LED {channel}");
+            theme::card(ui, Some(&title), |ui| {
+                let per_led = is_per_led_mode(&self.cfg.lighting[idx].mode);
+                ui.horizontal_wrapped(|ui| {
+                    if theme::chip(ui, !per_led, "Effetto unico").clicked() && per_led {
+                        let l = &mut self.cfg.lighting[idx];
+                        l.mode = "fixed".into();
+                        l.test_led = None;
+                        self.calibrating = None;
+                        changed = true;
+                    }
+                    if theme::chip(ui, per_led, "Colore per ventola / LED").clicked() && !per_led {
+                        let l = &mut self.cfg.lighting[idx];
+                        l.mode = "super-fixed".into();
+                        leds::sync_segments(l, &accessories);
+                        changed = true;
+                    }
+                });
+                if per_led {
+                    changed |= self.per_led_card(ui, idx, have_live);
+                } else {
+                    changed |= self.effect_card(ui, idx);
+                }
+                let led = &mut self.cfg.lighting[idx];
+                let mut pct = led.brightness * 100.0;
+                if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").text("Luminosità")).changed() {
+                    led.brightness = (pct / 100.0).clamp(0.0, 1.0);
+                    changed = true;
+                }
+            });
+        }
+        if changed {
+            self.mark_dirty();
+        }
+    }
+
+    fn effect_card(&mut self, ui: &mut egui::Ui, idx: usize) -> bool {
+        let mut changed = false;
+        let led = &mut self.cfg.lighting[idx];
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Effetto:");
+            egui::ComboBox::from_id_salt(("mode", led.channel)).selected_text(mode_label(&led.mode)).show_ui(ui, |ui| {
+                for m in MODES {
+                    if ui.selectable_label(led.mode == m.name, mode_label(m.name)).clicked() {
+                        led.mode = m.name.to_string();
+                        changed = true;
+                    }
+                }
+            });
+            ui.label("Velocità:");
+            egui::ComboBox::from_id_salt(("speed", led.channel))
+                .selected_text(SPEEDS.iter().find(|s| s.0 == led.speed).map_or("Normale", |s| s.1))
+                .show_ui(ui, |ui| {
+                    for (v, l) in SPEEDS {
+                        if ui.selectable_label(led.speed == v, l).clicked() {
+                            led.speed = v.to_string();
+                            changed = true;
+                        }
+                    }
+                });
+        });
+        let def = MODES.iter().find(|m| m.name == led.mode).unwrap_or(&MODES[1]);
+        while led.colors.len() < def.min_colors {
+            led.colors.push("FF5000".into());
+            changed = true;
+        }
+        if led.colors.len() > def.max_colors {
+            led.colors.truncate(def.max_colors);
+            changed = true;
+        }
+        if def.max_colors == 0 {
+            ui.weak("Questo effetto non usa colori.");
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Colori:");
+                let removable = led.colors.len() > def.min_colors;
+                let mut remove = None;
+                for (ci, c) in led.colors.iter_mut().enumerate() {
+                    let (r, g, b) = parse_hex_color(c).unwrap_or((255, 80, 0));
+                    let mut rgb = [r, g, b];
+                    if ui.color_edit_button_srgb(&mut rgb).changed() {
+                        *c = leds::hex(rgb);
+                        changed = true;
+                    }
+                    if removable && ui.small_button("×").clicked() {
+                        remove = Some(ci);
+                    }
+                }
+                if let Some(ci) = remove {
+                    led.colors.remove(ci);
+                    changed = true;
+                }
+                if led.colors.len() < def.max_colors && ui.small_button("+ colore").clicked() {
+                    led.colors.push("FFFFFF".into());
+                    changed = true;
+                }
+            });
+        }
+        changed
+    }
+
+    fn per_led_card(&mut self, ui: &mut egui::Ui, idx: usize, have_live: bool) -> bool {
+        let mut changed = false;
+        let channel = self.cfg.lighting[idx].channel;
+        let mut brush = self.brush;
+        let mut grad = self.grad;
+
+        ui.horizontal_wrapped(|ui| {
+            let led = &mut self.cfg.lighting[idx];
+            if theme::chip(ui, led.mode == "super-fixed", "Fisso").clicked() {
+                led.mode = "super-fixed".into();
+                changed = true;
+            }
+            if theme::chip(ui, led.mode == "super-breathing", "Respiro").clicked() {
+                led.mode = "super-breathing".into();
+                changed = true;
+            }
+        });
+
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Pennello:");
+            ui.color_edit_button_srgb(&mut brush);
+            for p in PALETTE {
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click());
+                ui.painter().rect_filled(rect, 6.0, egui::Color32::from_rgb(p[0], p[1], p[2]));
+                let sel = p == brush;
+                ui.painter().rect_stroke(rect, 6.0, egui::Stroke::new(if sel { 2.5 } else { 1.0 }, if sel { egui::Color32::WHITE } else { egui::Color32::from_gray(80) }), egui::StrokeKind::Outside);
+                if resp.clicked() {
+                    brush = p;
+                }
+            }
+        });
+        ui.weak("Clicca o trascina sui LED per dipingerli con il pennello.");
+
+        let test = self.cfg.lighting[idx].test_led;
+        let led = &mut self.cfg.lighting[idx];
+        if led.segments.is_empty() {
+            ui.colored_label(
+                theme::WARN,
+                if have_live { "Nessun dispositivo rilevato su questo canale." } else { "Avvia il programma in background con il controller collegato: i dispositivi del canale vengono rilevati da lì." },
+            );
+        }
+        let total: usize = led.segments.iter().map(|s| s.leds).sum();
+        let mut first_led = 0usize;
+        for (si, seg) in led.segments.iter_mut().enumerate() {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(format!("{}. {}", si + 1, seg.name)).strong());
+                let mut n = seg.leds;
+                if ui.add(egui::DragValue::new(&mut n).range(1..=MAX_LEDS_PER_CHANNEL).suffix(" LED")).on_hover_text("Numero di LED del dispositivo (usa la calibrazione se non sei sicuro)").changed() {
+                    leds::resize(seg, n);
+                    changed = true;
+                }
+                if ui.button("Tutto col pennello").clicked() {
+                    seg.colors = vec![leds::hex(brush)];
+                    changed = true;
+                }
+                if ui.button("Spegni").clicked() {
+                    seg.colors = vec!["000000".into()];
+                    changed = true;
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Gradiente:");
+                ui.color_edit_button_srgb(&mut grad.0);
+                ui.label("a");
+                ui.color_edit_button_srgb(&mut grad.1);
+                if ui.button("Applica").clicked() {
+                    leds::gradient(seg, grad.0, grad.1);
+                    changed = true;
+                }
+            });
+            let hl = test.and_then(|t| t.checked_sub(first_led)).filter(|i| *i < seg.leds);
+            changed |= leds::led_widget(ui, seg, is_fan(&seg.name), brush, hl);
+            first_led += seg.leds;
+        }
+        if total > MAX_LEDS_PER_CHANNEL {
+            ui.colored_label(theme::BAD, format!("{total} LED configurati: il controller ne pilota al massimo {MAX_LEDS_PER_CHANNEL} per canale."));
+        }
+
+        // calibration helper
+        ui.separator();
+        let mut calibrating = self.calibrating == Some(channel);
+        if ui
+            .checkbox(&mut calibrating, "Calibrazione: accendi un LED alla volta per contare i LED di ogni dispositivo")
+            .changed()
+        {
+            self.calibrating = calibrating.then_some(channel);
+            if !calibrating {
+                self.cfg.lighting[idx].test_led = None;
+            } else {
+                self.cfg.lighting[idx].test_led = Some(0);
+            }
+            changed = true;
+        }
+        if calibrating {
+            let led = &mut self.cfg.lighting[idx];
+            let max = total.clamp(1, MAX_LEDS_PER_CHANNEL) - 1;
+            let mut k = led.test_led.unwrap_or(0).min(max.max(1) * 2);
+            if ui.add(egui::Slider::new(&mut k, 0..=(MAX_LEDS_PER_CHANNEL - 1)).text("LED acceso (numero)")).changed() {
+                led.test_led = Some(k);
+                changed = true;
+            }
+            ui.weak("Sposta il cursore: la luce bianca passa da un dispositivo al successivo. Quando salta alla ventola dopo, il numero di LED del precedente è il valore giusto da impostare sopra.");
+        }
+        self.brush = brush;
+        self.grad = grad;
+        changed
+    }
+}

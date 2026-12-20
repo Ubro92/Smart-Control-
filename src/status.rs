@@ -24,6 +24,9 @@ pub struct FanLive {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct StatusFile {
     pub connected: bool,
+    /// (LED channel, accessory name) in daisy-chain order, as reported by the controller.
+    #[serde(default)]
+    pub accessories: Vec<(u8, String)>,
     pub sensors: BTreeMap<String, f32>,
     pub fans: Vec<FanLive>,
 }

@@ -51,6 +51,9 @@ fn default_config_path() -> PathBuf {
 
 type Dev = SmartDevice2<HidApiTransport>;
 
+/// Accessories reported by the controller at the last connection (shared with the settings window).
+static ACCESSORIES: Mutex<Vec<(u8, String)>> = Mutex::new(Vec::new());
+
 fn connect() -> Result<Dev> {
     let (t, pid) = open_smart_device()?;
     let mut dev = SmartDevice2::new(t);
@@ -63,6 +66,9 @@ fn connect() -> Result<Dev> {
     );
     for (ch, name) in &info.accessories {
         info!("  LED channel {ch}: {name}");
+    }
+    if let Ok(mut a) = ACCESSORIES.lock() {
+        *a = info.accessories.clone();
     }
     Ok(dev)
 }
@@ -246,6 +252,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
         if status::gui_open() {
             status::write_status(&StatusFile {
                 connected: report.connected,
+                accessories: ACCESSORIES.lock().map(|a| a.clone()).unwrap_or_default(),
                 sensors: readings.iter().map(|(k, v)| (k.clone(), *v)).collect(),
                 fans: report
                     .outcomes

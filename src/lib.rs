@@ -11,6 +11,7 @@ pub mod engine;
 pub mod filter;
 pub mod gui;
 pub mod log;
+pub mod profiles;
 pub mod runner;
 pub mod status;
 #[cfg(windows)]

@@ -4,7 +4,7 @@ Sostituto leggero di NZXT CAM: controlla **curve ventole** e **RGB** dello Smart
 (es. ventole AER 2 + striscia V2). Un solo eseguibile da ~0,6 MB, nessuna interfaccia
 pesante, nessun Chromium.
 
-> Stato: **fase 2** (motore + tray icon + finestra impostazioni). Ventole/RGB della scheda madre,
+> Stato: **fase 3** (profili ventole, LED per singola ventola, nuova interfaccia). Ventole/RGB della scheda madre,
 > RGB della RAM e colore per singola ventola arrivano nelle fasi successive.
 
 ## Uso rapido

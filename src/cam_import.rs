@@ -104,6 +104,8 @@ pub fn import_lighting(v: &Value, warnings: &mut Vec<String>) -> Result<Vec<LedC
             colors: if colors.is_empty() { vec!["FFFFFF".into()] } else { vec![colors[0].clone()] },
             brightness: ch["brightness"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0) as f32,
             speed: "normal".into(),
+            segments: Vec::new(),
+            test_led: None,
         });
     }
     out.sort_by_key(|l| l.channel);
@@ -131,6 +133,10 @@ pub fn import_dir(dir: &std::path::Path) -> Result<(Config, Vec<String>)> {
     } else {
         warnings.push("lightingController.json not found; keeping default lighting".into());
     }
+    // the imported fans are the user's own profile, not one of the built-in presets
+    cfg.active_profile.clear();
+    cfg.profiles.clear();
+    cfg.normalize();
     cfg.validate()?;
     Ok((cfg, warnings))
 }
@@ -172,7 +178,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let (cfg, warnings) = import_dir(&dir).unwrap();
         assert_eq!(warnings.len(), 2);
-        assert_eq!(cfg, Config::default());
+        assert_eq!(cfg.fans, Config::default().fans);
+        assert_eq!(cfg.lighting, Config::default().lighting);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

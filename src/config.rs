@@ -119,6 +119,69 @@ pub struct LedCfg {
     /// slowest | slower | normal | faster | fastest
     #[serde(default = "normal")]
     pub speed: String,
+    /// Used by the per-LED modes (`super-fixed`, `super-breathing`): one entry per device
+    /// on the channel, in daisy-chain order, each with its own LED colours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<Segment>,
+    /// Calibration helper: while the settings window is open, light only this LED (0-based).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_led: Option<usize>,
+}
+
+/// One device (fan or strip) on an LED channel.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Segment {
+    pub name: String,
+    /// Number of LEDs of this device.
+    pub leds: usize,
+    /// Hex colours: 1 = the whole device, `leds` = one per LED, anything in between repeats.
+    pub colors: Vec<String>,
+}
+
+impl Segment {
+    /// Colour of LED `i` of this segment.
+    pub fn color_at(&self, i: usize) -> String {
+        if self.colors.is_empty() {
+            "000000".into()
+        } else {
+            self.colors[i % self.colors.len()].clone()
+        }
+    }
+}
+
+impl LedCfg {
+    pub fn fixed(channel: u8, color: &str, brightness: f32) -> LedCfg {
+        LedCfg { channel, mode: "fixed".into(), colors: vec![color.into()], brightness, speed: "normal".into(), segments: Vec::new(), test_led: None }
+    }
+
+    /// Per-LED colours (R,G,B) for the independent-LED modes, brightness applied.
+    /// `Err` only if a colour string is invalid.
+    pub fn per_led_colors(&self) -> Result<Vec<(u8, u8, u8)>> {
+        let mut out = Vec::new();
+        for seg in &self.segments {
+            for i in 0..seg.leds {
+                let rgb = parse_hex_color(&seg.color_at(i))?;
+                out.push(crate::device::nzxt_sdv2::scale_color(rgb, self.brightness));
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Typical LED count of an accessory (what NZXT's own list suggests). Only a starting point:
+/// the settings window has a calibration helper because some counts are not documented.
+pub fn default_led_count(accessory: &str) -> usize {
+    match accessory {
+        "AER RGB 2 120 mm" | "AER RGB 2 140 mm" | "AER RGB 1" => 8,
+        "F120 RGB" | "F140 RGB" | "F140 RGB Core" => 16,
+        "HUE 2 LED Strip 300 mm" => 12,
+        "HUE 2 LED Strip 250 mm" => 10,
+        "HUE 2 LED Strip 200 mm" => 8,
+        "HUE 2 Underglow 300 mm" => 15,
+        "HUE 2 Underglow 200 mm" => 10,
+        "HUE 2 Cable Comb" => 14,
+        _ => 10,
+    }
 }
 
 fn fixed() -> String {
@@ -139,8 +202,13 @@ pub struct Config {
     pub keepalive_s: f32,
     /// Optional explicit path of the PawnIO AMDFamily17.bin module.
     pub pawnio_module: Option<String>,
+    /// Working copy of the fans: what the control loop uses right now.
     pub fans: Vec<FanCfg>,
     pub lighting: Vec<LedCfg>,
+    /// Fan profiles saved by the user (the built-in presets are not stored here).
+    pub profiles: Vec<crate::profiles::Profile>,
+    /// Name of the active profile (a built-in preset or one of `profiles`).
+    pub active_profile: String,
 }
 
 impl Default for Config {
@@ -167,10 +235,13 @@ impl Default for Config {
             })
             .collect();
         let lighting = vec![
-            LedCfg { channel: 1, mode: "fixed".into(), colors: vec!["FF5000".into()], brightness: 1.0, speed: "normal".into() },
-            LedCfg { channel: 2, mode: "fixed".into(), colors: vec!["FF5000".into()], brightness: 1.0, speed: "normal".into() },
+            LedCfg::fixed(1, "FF5000", 1.0),
+            LedCfg::fixed(2, "FF5000", 1.0),
         ];
-        Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, fans, lighting }
+        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, fans, lighting, profiles: Vec::new(), active_profile: String::new() };
+        cfg.active_profile = crate::profiles::BALANCED.into();
+        cfg.fans = crate::profiles::preset_fans(crate::profiles::BALANCED, &cfg.fans).unwrap_or_default();
+        cfg
     }
 }
 
@@ -236,7 +307,8 @@ pub fn parse_hex_color(s: &str) -> Result<(u8, u8, u8)> {
 impl Config {
     pub fn load(path: &Path) -> Result<Config> {
         let text = std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
-        let cfg: Config = serde_json::from_str(&text).with_context(|| format!("invalid JSON in {}", path.display()))?;
+        let mut cfg: Config = serde_json::from_str(&text).with_context(|| format!("invalid JSON in {}", path.display()))?;
+        cfg.normalize();
         cfg.validate()?;
         Ok(cfg)
     }
@@ -288,6 +360,15 @@ impl Config {
             }
             for c in &l.colors {
                 parse_hex_color(c)?;
+            }
+            let total: usize = l.segments.iter().map(|s| s.leds).sum();
+            // more than the controller can drive is not an error: the extra LEDs are ignored
+            // (the engine logs a warning and the settings window shows one)
+            let _ = total;
+            for seg in &l.segments {
+                for c in &seg.colors {
+                    parse_hex_color(c)?;
+                }
             }
         }
         Ok(())
@@ -343,7 +424,7 @@ mod tests {
     fn saved_config_has_compact_curve_points_and_reloads() {
         let c = Config::default();
         let text = compact_pairs(&serde_json::to_string_pretty(&c).unwrap());
-        assert!(text.contains("[20.0, 0.0]"), "{text}");
+        assert!(text.contains("[20.0, 15.0]"), "{text}");
         let back: Config = serde_json::from_str(&text).unwrap();
         assert_eq!(c, back);
         assert_eq!(compact_pairs("[1, [2, 3]]"), "[1, [2, 3]]");
