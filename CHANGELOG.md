@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Quitting (tray "Esci", Ctrl+C) just ends the process: the NZXT fans are no longer forced to 60%. Motherboard headers are still handed back to the BIOS.
+
 ## 0.4.1
 
 - Super I/O diagnostics: a register dump is logged at detection, and a warning is logged if a written fan command cannot be read back. Added to investigate headers that read 0 rpm / 100%.

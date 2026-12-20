@@ -48,7 +48,7 @@ fn pump_messages() {
 pub fn run(stop: Arc<AtomicBool>, tooltip: Arc<Mutex<String>>, open_settings: impl Fn()) {
     let menu = Menu::new();
     let item_settings = MenuItem::new("Impostazioni…", true, None);
-    let item_quit = MenuItem::new("Esci (ventole al 60%)", true, None);
+    let item_quit = MenuItem::new("Esci", true, None);
     let built = menu
         .append_items(&[&item_settings, &PredefinedMenuItem::separator(), &item_quit])
         .map_err(|e| e.to_string())

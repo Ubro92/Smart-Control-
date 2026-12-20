@@ -193,23 +193,11 @@ impl<T: HidTransport> Runner<T> {
         StepReport { outcomes, connected: self.dev.is_some() }
     }
 
-    /// Leave the fans at the failsafe duty (called on exit).
+    /// Called on exit: motherboard headers go back to the BIOS; the NZXT hub is left alone
+    /// (it keeps the last duty), so quitting is instant.
     pub fn shutdown(&mut self) {
-        let duty = self.cfg.failsafe_duty.round() as u8;
         if let Some(mut m) = self.mobo.take() {
             m.restore();
-        }
-        if self.dev.is_none() {
-            if let Ok(d) = (self.connect)() {
-                self.dev = Some(d);
-            }
-        }
-        if let Some(d) = self.dev.as_mut() {
-            for f in self.cfg.fans.iter().filter(|f| f.kind == FanKind::Nzxt) {
-                if let Err(e) = d.set_duty(f.channel, duty) {
-                    warn!("could not set fan {} to {duty}%: {e:#}", f.channel);
-                }
-            }
         }
     }
 }
@@ -386,10 +374,11 @@ mod tests {
     }
 
     #[test]
-    fn shutdown_sets_failsafe_duty() {
+    fn shutdown_leaves_nzxt_fans_alone() {
         let mut r = rig();
         r.runner.step(0.0, &temp(40.0));
+        let before = duty_writes(&r.hid).len();
         r.runner.shutdown();
-        assert_eq!(duty_writes(&r.hid).last(), Some(&60));
+        assert_eq!(duty_writes(&r.hid).len(), before);
     }
 }

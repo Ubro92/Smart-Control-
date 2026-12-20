@@ -191,7 +191,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
     }
     #[cfg(not(windows))]
     {
-        info!("running: stop with Ctrl+C (fans go to the failsafe duty)");
+        info!("running: stop with Ctrl+C");
         engine_loop(&path, cfg, &stop, &tooltip, verbose)
     }
 }
@@ -314,7 +314,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
         }
     }
 
-    info!("stopping: setting fans to {failsafe}%");
+    info!("stopping (fans keep their last speed; motherboard headers go back to the BIOS)");
     runner.shutdown();
     Ok(())
 }
