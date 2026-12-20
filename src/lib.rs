@@ -4,6 +4,7 @@ pub mod cam_import;
 pub mod config;
 pub mod curve;
 pub mod device;
+pub mod elevate;
 pub mod engine;
 pub mod filter;
 pub mod log;

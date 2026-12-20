@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+- New: when started without administrator rights, `run` (and double-click) now asks for them through the
+  normal Windows UAC prompt and restarts itself elevated. PawnIO needs this to read the CPU temperature.
+  Use `--no-elevate` to skip. The scheduled task from `autostart on` is already elevated (no prompt).
+- Docs: README updated accordingly.
+- CI: every push to main now publishes a GitHub Release (`v<version>-build.<n>`) with a ready-to-use
+  `CamLite-<version>.zip` (exe, settings.json, README, changelog) and the changelog section as notes.
+
 ## 0.1.3
 
 - Fix: CPU temperature was unavailable ("AMDFamily17.bin not found") and fans stayed at the failsafe duty.

@@ -2,6 +2,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use camlite::config::{parse_hex_color, Config};
 use camlite::device::hid::{open_smart_device, HidApiTransport};
 use camlite::device::nzxt_sdv2::{self, scale_color, Speed, SmartDevice2};
+use camlite::elevate;
 use camlite::runner::Runner;
 use camlite::sensors::SensorHub;
 use camlite::{cam_import, info, log, warn};
@@ -14,7 +15,8 @@ const HELP: &str = "\
 camlite - lightweight fan curve + RGB controller for NZXT Smart Device V2
 
 USAGE:
-  camlite [run] [--config FILE] [-v]    run the fan-curve loop (applies lighting at start);
+  camlite [run] [--config FILE] [-v] [--no-elevate]
+                                        run the fan-curve loop (applies lighting at start);
                                         double-clicking the exe does exactly this
                                         settings.json and camlite.log live next to the exe (portable)
   camlite sensors                       list available temperature sensors and values
@@ -62,15 +64,29 @@ fn connect() -> Result<Dev> {
 fn cmd_run(args: &[String]) -> Result<()> {
     let mut path = default_config_path();
     let mut verbose = false;
+    let mut no_elevate = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--config" | "-c" => path = PathBuf::from(it.next().ok_or_else(|| anyhow!("--config needs a path"))?),
             "-v" | "--verbose" => verbose = true,
+            "--no-elevate" => no_elevate = true,
             other => bail!("unknown option '{other}'"),
         }
     }
     log::init(Some(&exe_dir().join("camlite.log")));
+
+    // The CPU temperature needs administrator rights: ask for them (UAC) instead of failing.
+    if !no_elevate && !elevate::is_elevated() {
+        let exe = std::env::current_exe()?;
+        let mut fwd: Vec<String> = vec!["run".into()];
+        fwd.extend(args.iter().cloned());
+        if elevate::relaunch_elevated(&exe.to_string_lossy(), &elevate::quote_args(&fwd)) {
+            info!("not elevated: restarted with administrator rights, this window can be closed");
+            return Ok(());
+        }
+        warn!("administrator rights declined: the CPU temperature will not be readable (use --no-elevate to skip this prompt)");
+    }
     let (cfg, created) = Config::load_or_create(&path)?;
     if created {
         info!("first run: wrote default settings to {}", path.display());

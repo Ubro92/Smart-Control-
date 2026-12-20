@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# needed to publish the GitHub Release
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -22,30 +26,39 @@ jobs:
       - name: Build
         run: cargo build --release
 
-      # Best effort: grab the PawnIO AMD module so the package works out of the box.
-      # If this step finds nothing, copy AMDFamily17.bin next to camlite.exe by hand
-      # (see README).
-      - name: Fetch PawnIO AMD module
-        continue-on-error: true
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          New-Item -ItemType Directory -Force dl | Out-Null
-          gh release download --repo namazso/PawnIO.Modules --dir dl
-          Get-ChildItem dl -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath dl\x -Force }
-
       - name: Package
         shell: pwsh
         run: |
-          $d = "dist/CamLite"
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
+          "VERSION=$ver" >> $env:GITHUB_ENV
+          $name = "CamLite-$ver"
+          $d = "dist/$name"
           New-Item -ItemType Directory -Force $d | Out-Null
           Copy-Item target/release/camlite.exe $d
           Copy-Item settings.json, README.md, CHANGELOG.md, LICENSE, THIRD_PARTY.md $d
-          $m = Get-ChildItem dl -Recurse -Filter AMDFamily17.bin -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($m) { Copy-Item $m.FullName $d; Write-Host "bundled $($m.Name)" } else { Write-Host "AMDFamily17.bin not found - add it manually" }
+          Compress-Archive -Path $d -DestinationPath "dist/$name.zip" -Force
+
+          # release notes = newest section of CHANGELOG.md
+          $lines = Get-Content CHANGELOG.md
+          $heads = @($lines | Select-String '^## ')
+          $start = $heads[0].LineNumber
+          if ($heads.Count -gt 1) { $notes = $lines[$start..($heads[1].LineNumber - 2)] } else { $notes = $lines[$start..($lines.Count - 1)] }
+          $notes | Set-Content notes.md
 
       - uses: actions/upload-artifact@v4
         with:
           name: CamLite
-          path: dist/CamLite
+          path: dist/CamLite-${{ env.VERSION }}
+
+      # every push to main publishes a release with the ready-to-use zip
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION-build.${{ github.run_number }}"
+          gh release create $tag "dist/CamLite-$env:VERSION.zip" `
+            --title "CamLite $env:VERSION (build ${{ github.run_number }})" `
+            --notes-file notes.md `
+            --target ${{ github.sha }}

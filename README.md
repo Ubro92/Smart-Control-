@@ -21,10 +21,11 @@ pesante, nessun Chromium.
 1. **Chiudi NZXT CAM** e disattiva il suo avvio automatico (meglio disinstallarlo, compreso il
    servizio "CAM Service"): due programmi non devono pilotare lo stesso controller.
 2. Installa il driver **PawnIO** (https://pawnio.eu). Serve solo per leggere la temperatura
-   del Ryzen, e `camlite.exe` va avviato **come amministratore** (tasto destro > Esegui come amministratore).
+   del Ryzen, e `camlite.exe` deve girare **come amministratore**: al doppio clic Windows chiede la conferma (UAC)
+   e il programma si riavvia da solo con i permessi giusti.
 3. Il modulo firmato per il Ryzen (`AMDFamily17.bin`) è **già incorporato** nell'exe: non devi
    scaricare altro.
-4. Apri PowerShell **come amministratore** nella cartella e prova, un comando alla volta:
+4. Per i test apri PowerShell **come amministratore** nella cartella e prova, un comando alla volta:
 
    ```
    .\camlite.exe sensors          # deve mostrare cpu.tctl e gpu.0.temp
