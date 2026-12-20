@@ -62,12 +62,17 @@ pub struct NuvotonSio {
     base: u16,
     pub chip: &'static str,
     saved: [Option<(u8, u8)>; FAN_COUNT],
+    warned: bool,
 }
 
 impl NuvotonSio {
     pub fn new(module: Box<dyn PawnModule>) -> Result<Self> {
-        let mut me = NuvotonSio { module, isa: NamedMutex::open(ISA_MUTEX), base: 0, chip: "", saved: [None; FAN_COUNT] };
+        let mut me = NuvotonSio { module, isa: NamedMutex::open(ISA_MUTEX), base: 0, chip: "", saved: [None; FAN_COUNT], warned: false };
         me.detect()?;
+        let m = me.isa.take();
+        let d = { let _g = m.as_ref().and_then(|m| m.lock(1000)); me.diagnose() };
+        me.isa = m;
+        crate::info!("Super I/O: {d}");
         Ok(me)
     }
 
@@ -150,6 +155,23 @@ impl NuvotonSio {
         self.call("ioctl_pio_outb", &[data, v as i64], 0).map(|_| ())
     }
 
+    /// One-shot register dump for the log: tells whether banked reads really work.
+    pub fn diagnose(&mut self) -> String {
+        let mut o = format!("{} base 0x{:04X}", self.chip, self.base);
+        let _ = self.write_reg(0x4E, 0x00);
+        let rb = self.read_reg(0x04E).unwrap_or(0xEE);
+        o += &format!(" | bank-select readback 0x{rb:02X}");
+        let mut regs: Vec<(u16, &str)> = vec![(0x490, "systin"), (0x491, "cputin"), (0x4B2, "cpufan.cnt.hi"), (0x4B3, "cpufan.cnt.lo")];
+        regs.extend([(0x003, "pwm.cpu"), (0x202, "mode.cpu"), (0x209, "cmd.cpu"), (0xB09, "cmd.pump"), (0x000, "bank0.r0"), (0x020, "bank0.r20")]);
+        for (a, n) in regs {
+            match self.read_reg(a) {
+                Ok(v) => o += &format!(" | {n}[0x{a:03X}]=0x{v:02X}"),
+                Err(e) => o += &format!(" | {n}: {e:#}"),
+            }
+        }
+        o
+    }
+
     pub fn fan_rpm(&mut self, i: usize) -> Result<Option<f32>> {
         let hi = self.read_reg(FAN_COUNT_REG[i])?;
         let lo = self.read_reg(FAN_COUNT_REG[i] + 1)?;
@@ -169,7 +191,14 @@ impl NuvotonSio {
             self.saved[i] = Some((m, c));
         }
         self.write_reg(MODE_REG[i], 0)?;
-        self.write_reg(CMD_REG[i], (percent.min(100) as f32 * 2.55).round() as u8)
+        let want = (percent.min(100) as f32 * 2.55).round() as u8;
+        self.write_reg(CMD_REG[i], want)?;
+        let back = self.read_reg(CMD_REG[i])?;
+        if back != want && !self.warned {
+            self.warned = true;
+            crate::warn!("motherboard fan {}: wrote command 0x{want:02X} but read back 0x{back:02X} (header not under our control?)", i + 1);
+        }
+        Ok(())
     }
 
     /// Give header `i` back to the BIOS.

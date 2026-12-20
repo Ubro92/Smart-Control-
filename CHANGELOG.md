@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Super I/O diagnostics: a register dump is logged at detection, and a warning is logged if a written fan command cannot be read back. Added to investigate headers that read 0 rpm / 100%.
+
 ## 0.4.0
 
 - Motherboard fan control (opt-in, "Scheda madre" tab): CPU Fan, Chassis Fan 1-4, CPU OPT and AIO Pump of the ASUS TUF GAMING B650-PLUS WIFI, through the Nuvoton NCT6799D Super I/O (PawnIO `LpcIO` module, register map ported from LibreHardwareMonitor).
