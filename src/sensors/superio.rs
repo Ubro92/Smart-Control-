@@ -85,7 +85,15 @@ impl NuvotonSio {
     }
 
     fn detect(&mut self) -> Result<()> {
-        let _g = self.isa.as_ref().and_then(|m| m.lock(1000));
+        let m = self.isa.take();
+        let _g = m.as_ref().and_then(|m| m.lock(1000));
+        let r = self.detect_locked();
+        drop(_g);
+        self.isa = m;
+        r
+    }
+
+    fn detect_locked(&mut self) -> Result<()> {
         self.call("ioctl_select_slot", &[0], 0)?;
         // Enter config mode (0x87 twice on the register port).
         self.call("ioctl_pio_outb", &[0x2E, 0x87], 0)?;
