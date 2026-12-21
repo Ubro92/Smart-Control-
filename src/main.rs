@@ -357,16 +357,30 @@ fn cmd_sensors() -> Result<()> {
     Ok(())
 }
 
-/// Read-only survey of the SMBus (RAM SPD and RGB controllers); prints and logs the result.
+/// Read-only survey of the SMBus (RAM SPD and RGB controllers). Needs Administrator rights
+/// (it asks for them) and writes the result to `ramscan.txt` next to the exe.
 fn cmd_ramscan() -> Result<()> {
-    let lines = camlite::sensors::smbus::survey()?;
-    for l in &lines {
-        println!("{l}");
-        info!("ramscan: {l}");
+    if !elevate::is_elevated() {
+        let exe = std::env::current_exe()?;
+        if elevate::relaunch_elevated(&exe.to_string_lossy(), "ramscan") {
+            return Ok(());
+        }
+        bail!("Administrator rights are needed to read the SMBus");
     }
-    if lines.len() <= 1 {
-        println!("no device answered");
-    }
+    let report = match camlite::sensors::smbus::survey() {
+        Ok(lines) => {
+            let mut t = lines.join("\n");
+            if lines.len() <= 1 {
+                t.push_str("\nno device answered");
+            }
+            t
+        }
+        Err(e) => format!("ramscan failed: {e:#}"),
+    };
+    let path = exe_dir().join("ramscan.txt");
+    let _ = std::fs::write(&path, &report);
+    println!("{report}");
+    camlite::console::message_box("CamLite - ramscan", &format!("{report}\n\n(saved to {})", path.display()));
     Ok(())
 }
 

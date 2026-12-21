@@ -71,6 +71,14 @@ impl App {
                 changed |= ui.checkbox(&mut b.off, "Spegni tutti i LED").changed();
             }
         });
+        theme::card(ui, Some("RAM (diagnostica, sola lettura)"), |ui| {
+            ui.weak("Cerca i moduli RAM e il loro controller LED sul bus SMBus senza scrivere nulla. Chiede i permessi di amministratore e salva il risultato in ramscan.txt accanto all'exe.");
+            if ui.button("Scansiona le RAM").clicked() {
+                if let Ok(exe) = std::env::current_exe() {
+                    crate::elevate::relaunch_elevated(&exe.to_string_lossy(), "ramscan");
+                }
+            }
+        });
         theme::card(ui, Some("Stato attuale"), |ui| {
             let Some(live) = &self.live else {
                 ui.weak("Valori live non disponibili (programma in background non attivo).");
