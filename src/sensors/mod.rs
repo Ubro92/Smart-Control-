@@ -5,6 +5,7 @@
 
 pub mod nvml;
 pub mod pawnio;
+pub mod smbus;
 pub mod superio;
 pub mod winmutex;
 

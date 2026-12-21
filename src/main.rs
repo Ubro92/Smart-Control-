@@ -26,6 +26,7 @@ USAGE:
                                         settings.json and camlite.log live next to the exe (portable)
   camlite gui [--config FILE]           open the settings window (curves, sensors, colours)
   camlite sensors                       list available temperature sensors and values
+  camlite ramscan                       read-only survey of the RAM SMBus (Administrator prompt)
   camlite status                        detect the Smart Device, show firmware, accessories, fan RPM
   camlite fan <1|2|3|all> <duty%>       set a fixed fan duty once
   camlite color <1|2|all> <mode> [RRGGBB ...] [--brightness 0-1] [--speed S]
@@ -356,6 +357,20 @@ fn cmd_sensors() -> Result<()> {
     Ok(())
 }
 
+/// Read-only survey of the SMBus (RAM SPD and RGB controllers); prints and logs the result.
+fn cmd_ramscan() -> Result<()> {
+    console::attach_parent_console();
+    let lines = camlite::sensors::smbus::survey()?;
+    for l in &lines {
+        println!("{l}");
+        info!("ramscan: {l}");
+    }
+    if lines.len() <= 1 {
+        println!("no device answered");
+    }
+    Ok(())
+}
+
 fn cmd_status() -> Result<()> {
     let mut dev = connect()?;
     match dev.read_status(2000)? {
@@ -469,6 +484,7 @@ fn main() {
         Some("run") => cmd_run(&args[1..]),
         Some("gui") => cmd_gui(&args[1..]),
         Some("sensors") => cmd_sensors(),
+        Some("ramscan") => cmd_ramscan(),
         Some("status") => cmd_status(),
         Some("fan") => cmd_fan(&args[1..]),
         Some("color") => cmd_color(&args[1..]),

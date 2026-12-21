@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- `camlite ramscan` (run it from an Administrator prompt): read-only survey of the AMD SMBus through PawnIO `SmbusPIIX4` - lists the RAM SPD hubs (0x50-0x57) and candidate RGB controllers with their first registers. First step towards RAM RGB; nothing is written.
+
 ## 0.5.0
 
 - Motherboard LEDs through the ASUS Aura USB controller (0B05:19AF, report 0xEC - protocol confirmed in Armoury Crate's `Aac3572MbHal`, commands as in OpenRGB): solid colour for the on-board/12 V RGB LEDs and for the addressable header, brightness, off. Settings in the "Scheda madre" tab; the controller's config table is logged to help add more features.
