@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+- `ramscan` also identifies ENE RGB controllers at the SMBus addresses that answer (0x70-0x77): reads the device name and a few configuration registers using the ENE register protocol (word write to command 0x00, read command 0x81) taken from Armoury Crate's ENE HAL. Still no colour/mode writes.
+
 ## 0.5.2
 
 - `ramscan` now elevates itself, saves its result to `ramscan.txt` next to the exe and shows it in a message box; there is also a "Scansiona le RAM" button in the "Scheda madre" tab.

@@ -42,6 +42,21 @@ impl Smbus {
         self.m.execute("ioctl_smbus_xfer", &[addr as i64, 1, reg as i64, BYTE_DATA], 1).ok().and_then(|o| o.first().map(|v| *v as u8))
     }
 
+    /// Write one word (little-endian on the wire) to `cmd` of device `addr`.
+    /// Only used for the ENE register-pointer protocol seen in Armoury Crate's ENE HAL.
+    pub fn write_word(&mut self, addr: u8, cmd: u8, val: u16) -> bool {
+        self.m.execute("ioctl_smbus_xfer", &[addr as i64, 0, cmd as i64, 3, val as i64], 0).is_ok()
+    }
+
+    /// ENE register read: point the chip at `reg` (word write to command 0, bytes swapped),
+    /// then read command 0x81. This is exactly what the ENE HAL does.
+    pub fn ene_read(&mut self, addr: u8, reg: u16) -> Option<u8> {
+        if !self.write_word(addr, 0x00, reg.swap_bytes()) {
+            return None;
+        }
+        self.read_byte(addr, 0x81)
+    }
+
     /// Run `f` while holding the SMBus mutex shared with other monitoring tools.
     pub fn locked<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> Result<R> {
         let l = self.lock.take();
@@ -73,6 +88,27 @@ pub fn survey() -> Result<Vec<String>> {
                 let Some(first) = s.read_byte(addr, 0x00) else { continue };
                 let regs: Vec<String> = (0u8..8).map(|r| s.read_byte(addr, r).map_or("--".into(), |v| format!("{v:02X}"))).collect();
                 lines.push(format!("port {port} addr 0x{addr:02X}: reg0=0x{first:02X} regs[0..8]={}", regs.join(" ")));
+            }
+        }
+        // Identify ENE RGB controllers at the addresses that answered (reads only; the one
+        // write is the register pointer, as done by Armoury Crate's ENE HAL).
+        for port in 0..=1i64 {
+            if s.select_port(port).is_err() {
+                continue;
+            }
+            for addr in 0x70u8..=0x77 {
+                if s.read_byte(addr, 0x00).is_none() {
+                    continue;
+                }
+                let name: String = (0u16..16)
+                    .filter_map(|i| s.ene_read(addr, 0x1000 + i))
+                    .map(|b| if (0x20..0x7F).contains(&b) { b as char } else { '.' })
+                    .collect();
+                let cfg: Vec<String> = [0x1C00u16, 0x1C01, 0x1C02, 0x1C03, 0x8020, 0x8021, 0x8022, 0x8023, 0x80A0]
+                    .iter()
+                    .map(|r| s.ene_read(addr, *r).map_or("--".into(), |v| format!("{v:02X}")))
+                    .collect();
+                lines.push(format!("ENE probe port {port} addr 0x{addr:02X}: name='{name}' regs[1C00..1C03,8020..8023,80A0]={}", cfg.join(" ")));
             }
         }
         let _ = s.select_port(original);
