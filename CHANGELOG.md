@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4
+
+- Super I/O: after CamLite took control of a header, the whole hardware monitor started reading 0xFF (0 rpm, no temperatures). Every access now checks the chip answers and, if the firmware has locked its I/O space again, unlocks it automatically (logged as "locked again by the firmware").
+
 ## 0.4.3
 
 - Motherboard headers are now opt-in one by one ("Chi comanda ogni intestazione"): an unticked header keeps its BIOS curve. Existing 0.4.x configs keep only the CPU fan active.

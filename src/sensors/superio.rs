@@ -64,11 +64,12 @@ pub struct NuvotonSio {
     saved: [Option<(u8, u8)>; FAN_COUNT],
     warned: bool,
     diag_at: Option<std::time::Instant>,
+    relocks: u32,
 }
 
 impl NuvotonSio {
     pub fn new(module: Box<dyn PawnModule>) -> Result<Self> {
-        let mut me = NuvotonSio { module, isa: NamedMutex::open(ISA_MUTEX), base: 0, chip: "", saved: [None; FAN_COUNT], warned: false, diag_at: None };
+        let mut me = NuvotonSio { module, isa: NamedMutex::open(ISA_MUTEX), base: 0, chip: "", saved: [None; FAN_COUNT], warned: false, diag_at: None, relocks: 0 };
         me.detect()?;
         let m = me.isa.take();
         let d = { let _g = m.as_ref().and_then(|m| m.lock(1000)); me.diagnose() };
@@ -226,11 +227,50 @@ impl NuvotonSio {
         self.saved[i].is_some()
     }
 
+    /// True while the hardware monitor answers (vendor register reads 0xA3).
+    fn alive(&mut self) -> bool {
+        matches!(self.read_reg(0x004F), Ok(0xA3))
+    }
+
+    /// The board firmware can lock the hardware-monitor I/O space again (reads then return
+    /// 0xFF). Unlock it again the same way detection did.
+    fn ensure_access(&mut self) -> Result<()> {
+        if self.alive() {
+            return Ok(());
+        }
+        self.call("ioctl_select_slot", &[0], 0)?;
+        self.call("ioctl_pio_outb", &[0x2E, 0x87], 0)?;
+        self.call("ioctl_pio_outb", &[0x2E, 0x87], 0)?;
+        let r = (|| -> Result<()> {
+            self.sio_out(0x07, 0x0B)?;
+            let act = self.sio_in(0x30)?;
+            if act & 1 == 0 {
+                self.sio_out(0x30, act | 1)?;
+            }
+            let v = self.sio_in(0x28)?;
+            if v & 0x10 != 0 {
+                self.sio_out(0x28, v & !0x10)?;
+            }
+            Ok(())
+        })();
+        let _ = self.call("ioctl_pio_outb", &[0x2E, 0xAA], 0);
+        r?;
+        if self.alive() {
+            self.relocks += 1;
+            if self.relocks <= 3 {
+                crate::warn!("Super I/O was locked again by the firmware: unlocked it ({} time(s))", self.relocks);
+            }
+            Ok(())
+        } else {
+            bail!("Super I/O hardware monitor not responding (reads 0xFF)")
+        }
+    }
+
     fn with_bus<R>(&mut self, f: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
         let m = self.isa.take();
         let r = match m.as_ref().map(|m| m.lock(500)) {
             Some(None) => Err(anyhow::anyhow!("ISA bus busy (another monitoring tool holds the lock)")),
-            _g => f(self),
+            _g => self.ensure_access().and_then(|_| f(self)),
         };
         self.isa = m;
         r
@@ -331,6 +371,9 @@ pub mod fake {
         pub log: Vec<(u16, u8)>,
         pub config: bool,
         pub ldn: u8,
+        /// Simulates the firmware locking the I/O space: reads return 0xFF until bit 4 of
+        /// register 0x28 is cleared.
+        pub locked: bool,
     }
     impl PawnModule for FakeSio {
         fn execute(&mut self, name: &str, i: &[i64], _o: usize) -> Result<Vec<i64>> {
@@ -354,6 +397,7 @@ pub mod fake {
                     }
                     vec![]
                 }
+                "ioctl_pio_inb" if self.locked => vec![0xFF],
                 "ioctl_pio_inb" => {
                     let a = (self.bank as u16) << 8 | self.idx as u16;
                     vec![*self.regs.get(&a).unwrap_or(&0) as i64]
@@ -361,7 +405,7 @@ pub mod fake {
                 "ioctl_superio_inb" => vec![match i[0] {
                     0x20 => 0xD8,
                     0x21 => 0x02,
-                    0x28 => 0,
+                    0x28 => if self.locked { 0x10 } else { 0 },
                     _ => 0,
                 }],
                 "ioctl_superio_inw" => vec![match i[0] {
@@ -372,6 +416,9 @@ pub mod fake {
                 "ioctl_superio_outb" => {
                     if i[0] == 7 {
                         self.ldn = i[1] as u8;
+                    }
+                    if i[0] == 0x28 && i[1] & 0x10 == 0 {
+                        self.locked = false;
                     }
                     vec![]
                 }
@@ -436,6 +483,21 @@ mod tests {
         assert_eq!(s.read_reg(0x202).unwrap(), 5);
         assert_eq!(s.read_reg(0x209).unwrap(), 77);
         assert!(!s.is_manual(1));
+    }
+
+    #[test]
+    fn recovers_when_firmware_relocks_the_chip() {
+        let mut s = NuvotonSio::new(board()).unwrap();
+        // simulate the lock through a fresh module state
+        let mut f = board();
+        f.locked = true;
+        s.module = f;
+        s.with_bus(|s| {
+            assert!(s.alive());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(s.relocks, 1);
     }
 
     #[test]
