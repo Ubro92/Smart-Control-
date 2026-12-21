@@ -71,6 +71,24 @@ impl App {
                 changed |= ui.checkbox(&mut b.off, "Spegni tutti i LED").changed();
             }
         });
+        theme::card(ui, Some("LED delle RAM (ENE, DDR5)"), |ui| {
+            let r = &mut self.cfg.ram_led;
+            changed |= ui.checkbox(&mut r.enabled, "Gestisci i LED delle RAM con CamLite").changed();
+            ui.weak("Per ora colore fisso. Solo controller ENE verificati (AUDA0-E6K5-0101); scrive solo i registri LED, mai l'SPD. Chiudi Armoury Crate / Aura Sync / HWiNFO.");
+            if r.enabled {
+                let (cr, cg, cb) = crate::config::parse_hex_color(&r.color).unwrap_or((255, 80, 0));
+                let mut rgb = [cr, cg, cb];
+                ui.horizontal(|ui| {
+                    ui.label("Colore:");
+                    if ui.color_edit_button_srgb(&mut rgb).changed() {
+                        r.color = format!("{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
+                        changed = true;
+                    }
+                });
+                changed |= ui.add(egui::Slider::new(&mut r.brightness, 0.0..=1.0).text("Luminosità")).changed();
+                changed |= ui.checkbox(&mut r.off, "Spegni i LED delle RAM").changed();
+            }
+        });
         theme::card(ui, Some("RAM (diagnostica, sola lettura)"), |ui| {
             ui.weak("Cerca i moduli RAM e il loro controller LED sul bus SMBus senza scrivere nulla. Chiede i permessi di amministratore e salva il risultato in ramscan.txt accanto all'exe.");
             if ui.button("Scansiona le RAM").clicked() {

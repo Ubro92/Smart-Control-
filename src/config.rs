@@ -294,9 +294,26 @@ impl Default for BoardLedCfg {
     }
 }
 
+/// RAM LEDs (ENE controllers on the DIMMs, over SMBus).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RamLedCfg {
+    pub enabled: bool,
+    pub color: String,
+    pub brightness: f32,
+    pub off: bool,
+}
+
+impl Default for RamLedCfg {
+    fn default() -> Self {
+        RamLedCfg { enabled: false, color: "FF5000".into(), brightness: 1.0, off: false }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
+    pub ram_led: RamLedCfg,
     pub board_led: BoardLedCfg,
     /// Control loop period in milliseconds.
     pub poll_ms: u64,
@@ -347,7 +364,7 @@ impl Default for Config {
             LedCfg::fixed(1, "FF5000", 1.0),
             LedCfg::fixed(2, "FF5000", 1.0),
         ];
-        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, board_led: BoardLedCfg::default(), fans, lighting, profiles: Vec::new(), active_profile: String::new() };
+        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, board_led: BoardLedCfg::default(), ram_led: RamLedCfg::default(), fans, lighting, profiles: Vec::new(), active_profile: String::new() };
         cfg.active_profile = crate::profiles::BALANCED.into();
         cfg.fans = crate::profiles::preset_fans(crate::profiles::BALANCED, &cfg.fans).unwrap_or_default();
         cfg

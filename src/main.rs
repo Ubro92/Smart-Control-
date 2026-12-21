@@ -235,6 +235,10 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut board_applied: Option<camlite::config::BoardLedCfg> = None;
     let mut board_next = Instant::now();
     let mut board_last_err = String::new();
+    let mut ram_cfg = cfg.ram_led.clone();
+    let mut ram_applied: Option<camlite::config::RamLedCfg> = None;
+    let mut ram_next = Instant::now();
+    let mut ram_last_err = String::new();
 
     let start = Instant::now();
     let mut last_summary = Instant::now() - Duration::from_secs(3600);
@@ -249,6 +253,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                 Ok(c) => {
                     poll = Duration::from_millis(c.poll_ms);
                     board_cfg = c.board_led.clone();
+                    ram_cfg = c.ram_led.clone();
                     if c.mobo_fans {
                         hub.enable_mobo();
                         if let Some(s) = hub.sio() {
@@ -276,6 +281,23 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                         board_last_err = m;
                     }
                     board_next = Instant::now() + Duration::from_secs(15);
+                }
+            }
+        }
+
+        if ram_cfg.enabled && ram_applied.as_ref() != Some(&ram_cfg) && Instant::now() >= ram_next {
+            match camlite::ram_led::apply(&ram_cfg) {
+                Ok(()) => {
+                    ram_applied = Some(ram_cfg.clone());
+                    ram_last_err.clear();
+                }
+                Err(e) => {
+                    let m = format!("{e:#}");
+                    if m != ram_last_err {
+                        warn!("RAM LEDs: {m}");
+                        ram_last_err = m;
+                    }
+                    ram_next = Instant::now() + Duration::from_secs(15);
                 }
             }
         }

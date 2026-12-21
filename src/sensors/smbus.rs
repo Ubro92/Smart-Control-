@@ -48,6 +48,26 @@ impl Smbus {
         self.m.execute("ioctl_smbus_xfer", &[addr as i64, 0, cmd as i64, 3, val as i64], 0).is_ok()
     }
 
+    /// Write one byte to `cmd` of device `addr` (ENE data register protocol).
+    pub fn write_byte(&mut self, addr: u8, cmd: u8, val: u8) -> bool {
+        self.m.execute("ioctl_smbus_xfer", &[addr as i64, 0, cmd as i64, 2, val as i64], 0).is_ok()
+    }
+
+    /// SMBus block write (length byte + up to 32 data bytes), as the ENE HAL does for colours.
+    pub fn write_block(&mut self, addr: u8, cmd: u8, data: &[u8]) -> bool {
+        if data.is_empty() || data.len() > 32 {
+            return false;
+        }
+        let mut bytes = vec![data.len() as u8];
+        bytes.extend_from_slice(data);
+        bytes.resize(40, 0);
+        let mut input = vec![addr as i64, 0, cmd as i64, 5];
+        for c in bytes.chunks(8) {
+            input.push(i64::from_le_bytes(c.try_into().unwrap()));
+        }
+        self.m.execute("ioctl_smbus_xfer", &input, 0).is_ok()
+    }
+
     /// ENE register read: point the chip at `reg` (word write to command 0, bytes swapped),
     /// then read command 0x81. This is exactly what the ENE HAL does.
     pub fn ene_read(&mut self, addr: u8, reg: u16) -> Option<u8> {
@@ -55,6 +75,16 @@ impl Smbus {
             return None;
         }
         self.read_byte(addr, 0x81)
+    }
+
+    /// ENE register write: set the pointer, then write the data byte (command 0x01).
+    pub fn ene_write(&mut self, addr: u8, reg: u16, val: u8) -> bool {
+        self.write_word(addr, 0x00, reg.swap_bytes()) && self.write_byte(addr, 0x01, val)
+    }
+
+    /// ENE block register write: pointer, then block write on command 0x03.
+    pub fn ene_write_block(&mut self, addr: u8, reg: u16, data: &[u8]) -> bool {
+        self.write_word(addr, 0x00, reg.swap_bytes()) && self.write_block(addr, 0x03, data)
     }
 
     /// Run `f` while holding the SMBus mutex shared with other monitoring tools.

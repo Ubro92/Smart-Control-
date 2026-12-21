@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- RAM LEDs (ENE controller "AUDA0-E6K5-0101" of the TEAMGROUP T-Force Delta RGB DDR5): solid colour, brightness, off. Registers taken from Armoury Crate's ENE HAL (direct-mode flag 0x8020, colour block 0x8100, apply 0x80A0); only that exact controller is written, and never the SPD hubs.
+
 ## 0.5.3
 
 - `ramscan` also identifies ENE RGB controllers at the SMBus addresses that answer (0x70-0x77): reads the device name and a few configuration registers using the ENE register protocol (word write to command 0x00, read command 0x81) taken from Armoury Crate's ENE HAL. Still no colour/mode writes.
