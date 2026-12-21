@@ -359,7 +359,6 @@ fn cmd_sensors() -> Result<()> {
 
 /// Read-only survey of the SMBus (RAM SPD and RGB controllers); prints and logs the result.
 fn cmd_ramscan() -> Result<()> {
-    console::attach_parent_console();
     let lines = camlite::sensors::smbus::survey()?;
     for l in &lines {
         println!("{l}");
