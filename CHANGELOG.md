@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Changing one setting no longer re-sends everything: NZXT lighting and fan duty are only rewritten when their own sections changed (board and RAM LEDs already worked this way).
+
 ## 0.6.0
 
 - RAM LEDs (ENE controller "AUDA0-E6K5-0101" of the TEAMGROUP T-Force Delta RGB DDR5): solid colour, brightness, off. Registers taken from Armoury Crate's ENE HAL (direct-mode flag 0x8020, colour block 0x8100, apply 0x80A0); only that exact controller is written, and never the SPD hubs.

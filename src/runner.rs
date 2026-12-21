@@ -108,15 +108,23 @@ impl<T: HidTransport> Runner<T> {
                 m.release(f.channel);
             }
         }
-        self.mobo_engine.invalidate_sent();
-        if let Some(d) = self.dev.as_mut() {
-            if let Err(e) = apply_lighting(d, &cfg) {
-                warn!("could not apply the new lighting: {e:#}");
+        let fans_changed = self.cfg.fans != cfg.fans || self.cfg.failsafe_duty != cfg.failsafe_duty;
+        let lighting_changed = self.cfg.lighting != cfg.lighting;
+        if fans_changed {
+            self.mobo_engine.invalidate_sent();
+        }
+        if lighting_changed {
+            if let Some(d) = self.dev.as_mut() {
+                if let Err(e) = apply_lighting(d, &cfg) {
+                    warn!("could not apply the new lighting: {e:#}");
+                }
             }
         }
         self.cfg = cfg;
-        self.engine.invalidate_sent();
-        info!("settings reloaded");
+        if fans_changed {
+            self.engine.invalidate_sent();
+        }
+        info!("settings reloaded (fans: {}, lighting: {})", if fans_changed { "changed" } else { "same" }, if lighting_changed { "changed" } else { "same" });
     }
 
     fn try_connect(&mut self, t: f64) {
