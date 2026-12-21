@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- RAM LEDs: per-module colour (module 1 / module 2) and hardware effects of the ENE chip (breathing, flashing, spectrum, rainbow) with speed. Effects are experimental (register values from OpenRGB, not from Armoury Crate).
+
 ## 0.6.1
 
 - Changing one setting no longer re-sends everything: NZXT lighting and fan duty are only rewritten when their own sections changed (board and RAM LEDs already worked this way).

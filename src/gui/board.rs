@@ -85,6 +85,40 @@ impl App {
                         changed = true;
                     }
                 });
+                if r.module_colors.len() < 2 {
+                    r.module_colors.resize(2, String::new());
+                }
+                for i in 0..2 {
+                    ui.horizontal(|ui| {
+                        let mut own = !r.module_colors[i].is_empty();
+                        if ui.checkbox(&mut own, format!("Modulo {} colore proprio", i + 1)).changed() {
+                            r.module_colors[i] = if own { r.color.clone() } else { String::new() };
+                            changed = true;
+                        }
+                        if own {
+                            let (mr, mg, mb) = crate::config::parse_hex_color(&r.module_colors[i]).unwrap_or((255, 80, 0));
+                            let mut m = [mr, mg, mb];
+                            if ui.color_edit_button_srgb(&mut m).changed() {
+                                r.module_colors[i] = format!("{:02X}{:02X}{:02X}", m[0], m[1], m[2]);
+                                changed = true;
+                            }
+                        }
+                    });
+                }
+                egui::ComboBox::from_label("Effetto (hardware, sperimentale)")
+                    .selected_text(r.mode.clone())
+                    .show_ui(ui, |ui| {
+                        for m in crate::ram_led::MODES {
+                            changed |= ui.selectable_value(&mut r.mode, m.to_string(), m).changed();
+                        }
+                    });
+                if r.mode != "static" {
+                    let mut sp = r.speed as i32;
+                    if ui.add(egui::Slider::new(&mut sp, 0..=4).text("Velocità")).changed() {
+                        r.speed = sp as u8;
+                        changed = true;
+                    }
+                }
                 changed |= ui.add(egui::Slider::new(&mut r.brightness, 0.0..=1.0).text("Luminosità")).changed();
                 changed |= ui.checkbox(&mut r.off, "Spegni i LED delle RAM").changed();
             }
