@@ -92,12 +92,39 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| {
             for (i, f) in self.cfg.fans.iter().enumerate() {
+                if !f.enabled {
+                    continue;
+                }
                 if theme::chip(ui, self.selected_fan == i, if f.kind == crate::config::FanKind::Mobo { format!("{} · scheda madre", f.name) } else { format!("{} · canale {}", f.name, f.channel) }).clicked() {
                     self.selected_fan = i;
                 }
             }
         });
-        let i = self.selected_fan.min(self.cfg.fans.len() - 1);
+        let mut i = self.selected_fan.min(self.cfg.fans.len() - 1);
+        if !self.cfg.fans[i].enabled {
+            match self.cfg.fans.iter().position(|f| f.enabled) {
+                Some(k) => {
+                    i = k;
+                    self.selected_fan = k;
+                }
+                None => {
+                    ui.label("Nessuna ventola attiva: abilita le intestazioni nella scheda «Scheda madre».");
+                    return;
+                }
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Applica solo a questa ventola:");
+            for name in [profiles::QUIET, profiles::BALANCED, profiles::PERFORMANCE] {
+                if theme::chip(ui, false, name).clicked() {
+                    if let Some(p) = profiles::preset_fans(name, std::slice::from_ref(&self.cfg.fans[i])) {
+                        self.cfg.fans[i] = p[0].clone();
+                        self.rebuild_sources();
+                        self.mark_dirty();
+                    }
+                }
+            }
+        });
         let sensors: Vec<String> = self.known_sensors().into_iter().filter(|s| !s.starts_with("fan.")).collect();
         let (channel, kind) = (self.cfg.fans[i].channel, self.cfg.fans[i].kind);
         let live_fan = self.live.as_ref().and_then(|s| s.fans.iter().find(|f| f.channel == channel && f.kind == kind)).cloned();

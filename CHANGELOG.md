@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+
+- Motherboard headers are now opt-in one by one ("Chi comanda ogni intestazione"): an unticked header keeps its BIOS curve. Existing 0.4.x configs keep only the CPU fan active.
+- Fans tab: unticked headers are hidden; new "apply only to this fan" preset buttons.
+- Extra Super I/O dump 8 s after taking control (also reads the direct RPM registers) to investigate the RPM reading dropping to 0.
+
 ## 0.4.2
 
 - Quitting (tray "Esci", Ctrl+C) just ends the process: the NZXT fans are no longer forced to 60%. Motherboard headers are still handed back to the BIOS.

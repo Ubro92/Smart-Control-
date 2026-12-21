@@ -103,6 +103,11 @@ impl<T: HidTransport> Runner<T> {
     pub fn reload(&mut self, cfg: Config) {
         self.engine.reload(&cfg);
         self.mobo_engine.reload(&cfg);
+        if let Some(m) = self.mobo.as_mut() {
+            for f in cfg.fans.iter().filter(|f| f.kind == FanKind::Mobo && !f.enabled) {
+                m.release(f.channel);
+            }
+        }
         self.mobo_engine.invalidate_sent();
         if let Some(d) = self.dev.as_mut() {
             if let Err(e) = apply_lighting(d, &cfg) {

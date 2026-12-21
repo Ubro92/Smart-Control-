@@ -43,7 +43,7 @@ impl Engine {
         let fans = cfg
             .fans
             .iter()
-            .filter(|f| f.kind == kind)
+            .filter(|f| f.kind == kind && f.enabled)
             .map(|f| FanRuntime { cfg: f.clone(), filter: Filter::default(), failsafe: false })
             .collect();
         Engine { kind, fans, failsafe_duty: cfg.failsafe_duty }
@@ -95,7 +95,7 @@ impl Engine {
         self.fans = cfg
             .fans
             .iter()
-            .filter(|f| f.kind == kind)
+            .filter(|f| f.kind == kind && f.enabled)
             .map(|f| {
                 let filter = old
                     .iter()
@@ -239,6 +239,10 @@ mod mobo_tests {
         cfg.add_mobo_fans();
         assert_eq!(cfg.fans.iter().filter(|f| f.kind == FanKind::Mobo).count(), 7);
         cfg.validate().unwrap();
+        assert_eq!(Engine::for_kind(&cfg, FanKind::Mobo).fans.len(), 0, "headers start under BIOS control");
+        for f in cfg.fans.iter_mut().filter(|f| f.kind == FanKind::Mobo) {
+            f.enabled = true;
+        }
         let nz = Engine::new(&cfg);
         let mb = Engine::for_kind(&cfg, FanKind::Mobo);
         assert_eq!(nz.fans.len(), 3);

@@ -84,6 +84,13 @@ impl Source {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
 /// Which controller a fan output belongs to.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "lowercase")]
@@ -122,6 +129,7 @@ impl Config {
                 name: String::new(),
                 channel: ch,
                 kind: FanKind::Mobo,
+                enabled: false,
                 source: Source::Sensor("cpu.tctl".into()),
                 curve: crate::curve::Curve::new(vec![(20.0, 25.0), (60.0, 40.0), (85.0, 100.0)]),
                 filter: Default::default(),
@@ -131,6 +139,7 @@ impl Config {
             f.name = name.to_string();
             f.channel = ch;
             f.kind = FanKind::Mobo;
+            f.enabled = false; // BIOS keeps control until the user opts in per header
             self.fans.push(f);
         }
         self.sync_active_profile();
@@ -156,6 +165,9 @@ pub struct FanCfg {
     pub channel: u8,
     #[serde(default, skip_serializing_if = "FanKind::is_nzxt")]
     pub kind: FanKind,
+    /// false = leave this output alone (a motherboard header then keeps its BIOS curve).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub enabled: bool,
     pub source: Source,
     pub curve: Curve,
     #[serde(default)]
@@ -298,6 +310,7 @@ impl Default for Config {
                 name: (*n).into(),
                 channel: *c,
                 kind: FanKind::Nzxt,
+                enabled: true,
                 source: Source::Sensor("cpu.tctl".into()),
                 curve: curve.clone(),
                 filter: FilterCfg::default(),

@@ -57,6 +57,13 @@ impl Config {
     /// Bring a config written by an older version up to date: the settings that were in use
     /// become the user profile "Personalizzato".
     pub fn normalize(&mut self) {
+        // 0.4.0/0.4.1 configs had all 7 motherboard headers active: keep only the CPU fan.
+        let mobo: Vec<_> = self.fans.iter().filter(|f| f.kind == crate::config::FanKind::Mobo).collect();
+        if mobo.len() == 7 && mobo.iter().all(|f| f.enabled) {
+            for f in self.fans.iter_mut().filter(|f| f.kind == crate::config::FanKind::Mobo && f.channel != 2) {
+                f.enabled = false;
+            }
+        }
         if self.profiles.is_empty() && self.active_profile.is_empty() {
             self.profiles.push(Profile { name: FIRST_USER_PROFILE.into(), fans: self.fans.clone() });
             self.active_profile = FIRST_USER_PROFILE.into();

@@ -24,6 +24,20 @@ impl App {
                 ui.weak("Le curve di ogni intestazione si modificano nella scheda Ventole (voci «scheda madre»).");
             }
         });
+        if self.cfg.mobo_fans {
+            theme::card(ui, Some("Chi comanda ogni intestazione"), |ui| {
+                ui.weak("Se non è spuntata, l'intestazione resta sotto la curva del BIOS (CamLite non la tocca). Spunta solo quelle con una ventola collegata.");
+                for ch in 1..=7u8 {
+                    if let Some(f) = self.cfg.fans.iter_mut().find(|f| f.kind == FanKind::Mobo && f.channel == ch) {
+                        let mut on = f.enabled;
+                        if ui.checkbox(&mut on, format!("{}: controlla CamLite", f.name)).changed() {
+                            f.enabled = on;
+                            changed = true;
+                        }
+                    }
+                }
+            });
+        }
         theme::card(ui, Some("Stato attuale"), |ui| {
             let Some(live) = &self.live else {
                 ui.weak("Valori live non disponibili (programma in background non attivo).");

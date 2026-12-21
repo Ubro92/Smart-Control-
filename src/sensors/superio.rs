@@ -63,11 +63,12 @@ pub struct NuvotonSio {
     pub chip: &'static str,
     saved: [Option<(u8, u8)>; FAN_COUNT],
     warned: bool,
+    diag_at: Option<std::time::Instant>,
 }
 
 impl NuvotonSio {
     pub fn new(module: Box<dyn PawnModule>) -> Result<Self> {
-        let mut me = NuvotonSio { module, isa: NamedMutex::open(ISA_MUTEX), base: 0, chip: "", saved: [None; FAN_COUNT], warned: false };
+        let mut me = NuvotonSio { module, isa: NamedMutex::open(ISA_MUTEX), base: 0, chip: "", saved: [None; FAN_COUNT], warned: false, diag_at: None };
         me.detect()?;
         let m = me.isa.take();
         let d = { let _g = m.as_ref().and_then(|m| m.lock(1000)); me.diagnose() };
@@ -161,7 +162,7 @@ impl NuvotonSio {
         let _ = self.write_reg(0x4E, 0x00);
         let rb = self.read_reg(0x04E).unwrap_or(0xEE);
         o += &format!(" | bank-select readback 0x{rb:02X}");
-        let mut regs: Vec<(u16, &str)> = vec![(0x490, "systin"), (0x491, "cputin"), (0x4B2, "cpufan.cnt.hi"), (0x4B3, "cpufan.cnt.lo")];
+        let mut regs: Vec<(u16, &str)> = vec![(0x490, "systin"), (0x491, "cputin"), (0x4B2, "cpufan.cnt.hi"), (0x4B3, "cpufan.cnt.lo"), (0x4C2, "cpufan.rpm.hi"), (0x4C3, "cpufan.rpm.lo")];
         regs.extend([(0x003, "pwm.cpu"), (0x202, "mode.cpu"), (0x209, "cmd.cpu"), (0xB09, "cmd.pump"), (0x000, "bank0.r0"), (0x020, "bank0.r20")]);
         for (a, n) in regs {
             match self.read_reg(a) {
@@ -185,6 +186,9 @@ impl NuvotonSio {
 
     /// Take manual control of header `i` (0-based) and set `percent`.
     pub fn set_manual(&mut self, i: usize, percent: u8) -> Result<()> {
+        if self.saved.iter().all(|s| s.is_none()) {
+            self.diag_at = Some(std::time::Instant::now());
+        }
         if self.saved[i].is_none() {
             let m = self.read_reg(MODE_REG[i])?;
             let c = self.read_reg(CMD_REG[i])?;
@@ -266,6 +270,11 @@ impl SensorProvider for SioSensors {
     }
     fn read(&mut self, out: &mut HashMap<String, f32>) -> Result<()> {
         self.0.borrow_mut().with_bus(|s| {
+            if s.diag_at.is_some_and(|t| t.elapsed().as_secs() >= 8) {
+                s.diag_at = None;
+                let d = s.diagnose();
+                crate::info!("Super I/O after taking control: {d}");
+            }
             for (id, reg) in TEMPS {
                 let t = s.read_reg(reg)? as i8 as i32;
                 if (1..=125).contains(&t) {
@@ -287,6 +296,8 @@ impl SensorProvider for SioSensors {
 pub trait FanSink {
     fn set_duty(&mut self, channel: u8, percent: u8) -> Result<()>;
     fn restore(&mut self);
+    /// Give one header back to the BIOS.
+    fn release(&mut self, channel: u8);
 }
 
 impl FanSink for SharedSio {
@@ -299,6 +310,11 @@ impl FanSink for SharedSio {
             s.restore_all();
             Ok(())
         });
+    }
+    fn release(&mut self, channel: u8) {
+        if let Some(i) = (channel as usize).checked_sub(1).filter(|i| *i < FAN_COUNT) {
+            let _ = self.borrow_mut().with_bus(|s| s.restore(i));
+        }
     }
 }
 
