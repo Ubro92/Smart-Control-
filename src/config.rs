@@ -270,9 +270,34 @@ fn normal() -> String {
     "normal".into()
 }
 
+/// Motherboard LEDs (ASUS Aura USB controller): on-board/12 V RGB and the addressable header.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct BoardLedCfg {
+    pub enabled: bool,
+    /// Colour of the on-board LEDs and 12 V RGB headers ("RRGGBB").
+    pub rgb_color: String,
+    /// Colour of the addressable (ARGB) header strip.
+    pub argb_color: String,
+    pub brightness: f32,
+    /// Number of LEDs on the addressable header (a higher number than the real one is harmless).
+    pub argb_leds: u8,
+    /// Which addressable header(s) carry LEDs: 1..=3.
+    pub argb_headers: u8,
+    /// All LEDs off (overrides the colours).
+    pub off: bool,
+}
+
+impl Default for BoardLedCfg {
+    fn default() -> Self {
+        BoardLedCfg { enabled: false, rgb_color: "FF5000".into(), argb_color: "FF5000".into(), brightness: 1.0, argb_leds: 30, argb_headers: 1, off: false }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
+    pub board_led: BoardLedCfg,
     /// Control loop period in milliseconds.
     pub poll_ms: u64,
     /// Duty used when a fan has no valid temperature (and when the program exits).
@@ -322,7 +347,7 @@ impl Default for Config {
             LedCfg::fixed(1, "FF5000", 1.0),
             LedCfg::fixed(2, "FF5000", 1.0),
         ];
-        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, fans, lighting, profiles: Vec::new(), active_profile: String::new() };
+        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, board_led: BoardLedCfg::default(), fans, lighting, profiles: Vec::new(), active_profile: String::new() };
         cfg.active_profile = crate::profiles::BALANCED.into();
         cfg.fans = crate::profiles::preset_fans(crate::profiles::BALANCED, &cfg.fans).unwrap_or_default();
         cfg

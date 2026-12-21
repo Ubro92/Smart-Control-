@@ -27,6 +27,21 @@ mod imp {
         }
     }
 
+    /// Open the motherboard's ASUS Aura LED controller (the vendor-defined HID interface).
+    pub fn open_aura() -> Result<HidApiTransport> {
+        use crate::device::aura_usb::{PIDS, VID};
+        let api = HidApi::new().context("cannot initialise the HID subsystem")?;
+        let mut cands: Vec<_> = api.device_list().filter(|i| i.vendor_id() == VID && PIDS.contains(&i.product_id())).collect();
+        if cands.is_empty() {
+            bail!("no ASUS Aura LED controller found (USB {VID:04x}:19af)");
+        }
+        // Prefer the interface with the vendor usage page 0xFF72 used by Armoury Crate.
+        cands.sort_by_key(|i| i.usage_page() != 0xFF72);
+        let info = cands[0];
+        let dev = info.open_device(&api).context("found the ASUS Aura LED controller but cannot open it (is Armoury Crate / LightingService running?)")?;
+        Ok(HidApiTransport { dev })
+    }
+
     /// Open the first NZXT Smart Device V2 found. Returns the transport and its PID.
     pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
         let api = HidApi::new().context("cannot initialise the HID subsystem")?;
@@ -60,9 +75,13 @@ mod imp {
         }
     }
 
+    pub fn open_aura() -> Result<HidApiTransport> {
+        bail!("HID access is only implemented for Windows")
+    }
+
     pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
         bail!("HID access is only implemented for Windows (build with the Windows target)")
     }
 }
 
-pub use imp::{open_smart_device, HidApiTransport};
+pub use imp::{open_aura, open_smart_device, HidApiTransport};

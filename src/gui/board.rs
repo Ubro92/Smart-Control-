@@ -38,6 +38,39 @@ impl App {
                 }
             });
         }
+        theme::card(ui, Some("LED della scheda madre (ASUS Aura)"), |ui| {
+            let b = &mut self.cfg.board_led;
+            changed |= ui.checkbox(&mut b.enabled, "Gestisci i LED della scheda madre con CamLite").changed();
+            ui.weak("Controller USB Aura 0B05:19AF. Chiudi Armoury Crate / Aura Sync, altrimenti si contendono i LED. Spenta = i LED restano come li lascia la scheda.");
+            if b.enabled {
+                let pick = |ui: &mut egui::Ui, label: &str, hex: &mut String| -> bool {
+                    let (r, g, bl) = crate::config::parse_hex_color(hex).unwrap_or((255, 80, 0));
+                    let mut rgb = [r, g, bl];
+                    ui.label(label);
+                    if ui.color_edit_button_srgb(&mut rgb).changed() {
+                        *hex = format!("{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
+                        return true;
+                    }
+                    false
+                };
+                ui.horizontal(|ui| {
+                    changed |= pick(ui, "LED sulla scheda / header RGB 12 V:", &mut b.rgb_color);
+                    changed |= pick(ui, "Header indirizzabile (ARGB):", &mut b.argb_color);
+                });
+                changed |= ui.add(egui::Slider::new(&mut b.brightness, 0.0..=1.0).text("Luminosità")).changed();
+                let mut n = b.argb_leds as u32;
+                if ui.add(egui::Slider::new(&mut n, 1..=120).text("LED sull'header indirizzabile")).changed() {
+                    b.argb_leds = n as u8;
+                    changed = true;
+                }
+                let mut h = b.argb_headers as u32;
+                if ui.add(egui::Slider::new(&mut h, 1..=3).text("Header ARGB con LED")).changed() {
+                    b.argb_headers = h as u8;
+                    changed = true;
+                }
+                changed |= ui.checkbox(&mut b.off, "Spegni tutti i LED").changed();
+            }
+        });
         theme::card(ui, Some("Stato attuale"), |ui| {
             let Some(live) = &self.live else {
                 ui.weak("Valori live non disponibili (programma in background non attivo).");

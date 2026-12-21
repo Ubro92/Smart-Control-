@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- Motherboard LEDs through the ASUS Aura USB controller (0B05:19AF, report 0xEC - protocol confirmed in Armoury Crate's `Aac3572MbHal`, commands as in OpenRGB): solid colour for the on-board/12 V RGB LEDs and for the addressable header, brightness, off. Settings in the "Scheda madre" tab; the controller's config table is logged to help add more features.
+
 ## 0.4.4
 
 - Super I/O: after CamLite took control of a header, the whole hardware monitor started reading 0xFF (0 rpm, no temperatures). Every access now checks the chip answers and, if the firmware has locked its I/O space again, unlocks it automatically (logged as "locked again by the firmware").

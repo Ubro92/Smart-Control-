@@ -230,6 +230,10 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
         }
     }
     let mut cfg_mtime = mtime(path);
+    let mut board_cfg = cfg.board_led.clone();
+    let mut board_applied: Option<camlite::config::BoardLedCfg> = None;
+    let mut board_next = Instant::now();
+    let mut board_last_err = String::new();
 
     let start = Instant::now();
     let mut last_summary = Instant::now() - Duration::from_secs(3600);
@@ -243,6 +247,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             match Config::load(path) {
                 Ok(c) => {
                     poll = Duration::from_millis(c.poll_ms);
+                    board_cfg = c.board_led.clone();
                     if c.mobo_fans {
                         hub.enable_mobo();
                         if let Some(s) = hub.sio() {
@@ -254,6 +259,23 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                     runner.reload(c);
                 }
                 Err(e) => warn!("settings not reloaded, keeping the previous ones: {e:#}"),
+            }
+        }
+
+        if board_cfg.enabled && board_applied.as_ref() != Some(&board_cfg) && Instant::now() >= board_next {
+            match camlite::board_led::apply(&board_cfg) {
+                Ok(()) => {
+                    board_applied = Some(board_cfg.clone());
+                    board_last_err.clear();
+                }
+                Err(e) => {
+                    let m = format!("{e:#}");
+                    if m != board_last_err {
+                        warn!("motherboard LEDs: {m}");
+                        board_last_err = m;
+                    }
+                    board_next = Instant::now() + Duration::from_secs(15);
+                }
             }
         }
 
