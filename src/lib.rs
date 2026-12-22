@@ -16,6 +16,7 @@ pub mod profiles;
 pub mod ram_led;
 pub mod runner;
 pub mod status;
+pub mod update;
 #[cfg(windows)]
 pub mod tray;
 pub mod sensors;

@@ -19,6 +19,21 @@ use source_ui::SrcUi;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+#[derive(Clone)]
+enum UpdState {
+    Idle,
+    Busy(&'static str),
+    Available(crate::update::Release),
+    Done(String),
+    Failed(String),
+}
+
+static UPDATE: std::sync::Mutex<UpdState> = std::sync::Mutex::new(UpdState::Idle);
+
+fn upd_set(s: UpdState) {
+    *UPDATE.lock().unwrap() = s;
+}
+
 const SAVE_DELAY: Duration = Duration::from_millis(350);
 
 #[derive(PartialEq, Clone, Copy)]
@@ -128,6 +143,55 @@ impl App {
 
     fn general_tab(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
+        theme::card(ui, Some("Aggiornamenti"), |ui| {
+            let st = UPDATE.lock().unwrap().clone();
+            ui.label(format!("Versione installata: {}", crate::update::CURRENT));
+            match st {
+                UpdState::Idle => {
+                    if ui.button("Controlla aggiornamenti").clicked() {
+                        upd_set(UpdState::Busy("Controllo in corso…"));
+                        std::thread::spawn(|| match crate::update::latest() {
+                            Ok(r) if crate::update::is_newer(r.version, crate::update::CURRENT) => upd_set(UpdState::Available(r)),
+                            Ok(_) => upd_set(UpdState::Done("Sei già all'ultima versione.".into())),
+                            Err(e) => upd_set(UpdState::Failed(format!("{e:#}"))),
+                        });
+                    }
+                }
+                UpdState::Busy(m) => {
+                    ui.label(m);
+                }
+                UpdState::Available(r) => {
+                    ui.label(egui::RichText::new(format!("Disponibile: {}", r.tag)).strong());
+                    if !r.notes.is_empty() {
+                        ui.weak(&r.notes);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Scarica e installa").clicked() {
+                            upd_set(UpdState::Busy("Download e installazione in corso…"));
+                            std::thread::spawn(move || match crate::update::install(&r) {
+                                Ok(()) => upd_set(UpdState::Done("Aggiornato. Chiudi CamLite dall'icona nella tray (Esci) e riaprilo per usare la nuova versione.".into())),
+                                Err(e) => upd_set(UpdState::Failed(format!("{e:#}"))),
+                            });
+                        }
+                        if ui.button("Annulla").clicked() {
+                            upd_set(UpdState::Idle);
+                        }
+                    });
+                }
+                UpdState::Done(m) => {
+                    ui.label(m);
+                    if ui.button("OK").clicked() {
+                        upd_set(UpdState::Idle);
+                    }
+                }
+                UpdState::Failed(m) => {
+                    ui.colored_label(theme::BAD, m);
+                    if ui.button("Riprova").clicked() {
+                        upd_set(UpdState::Idle);
+                    }
+                }
+            }
+        });
         theme::card(ui, Some("Avvio"), |ui| {
             let mut on = self.autostart_on;
             if ui.checkbox(&mut on, "Avvia CamLite all'accesso a Windows (come amministratore, senza richiesta UAC)").changed() {

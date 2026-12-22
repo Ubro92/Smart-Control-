@@ -27,6 +27,8 @@ USAGE:
   camlite gui [--config FILE]           open the settings window (curves, sensors, colours)
   camlite sensors                       list available temperature sensors and values
   camlite ramscan                       read-only survey of the RAM SMBus (Administrator prompt)
+  camlite update [--check]              download and install the newest release from GitHub
+                                        (only camlite.exe is replaced; settings are kept)
   camlite status                        detect the Smart Device, show firmware, accessories, fan RPM
   camlite fan <1|2|3|all> <duty%>       set a fixed fan duty once
   camlite color <1|2|all> <mode> [RRGGBB ...] [--brightness 0-1] [--speed S]
@@ -406,6 +408,23 @@ fn cmd_ramscan() -> Result<()> {
     Ok(())
 }
 
+fn cmd_update(args: &[String]) -> Result<()> {
+    let rel = camlite::update::latest()?;
+    println!("installed: {}   latest: {}", camlite::update::CURRENT, rel.tag);
+    if !camlite::update::is_newer(rel.version, camlite::update::CURRENT) {
+        println!("already up to date");
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--check") {
+        println!("a newer version is available (run `camlite update` to install it)");
+        return Ok(());
+    }
+    println!("downloading {} ...", rel.url);
+    camlite::update::install(&rel)?;
+    println!("updated: close CamLite (tray icon > Esci) and start it again to use the new version");
+    Ok(())
+}
+
 fn cmd_status() -> Result<()> {
     let mut dev = connect()?;
     match dev.read_status(2000)? {
@@ -514,6 +533,7 @@ fn main() {
     if !windowed {
         camlite::console::attach_parent_console();
     }
+    camlite::update::cleanup();
     let res = match args.first().map(|s| s.as_str()) {
         None => cmd_run(&[]),
         Some("run") => cmd_run(&args[1..]),
@@ -530,6 +550,7 @@ fn main() {
             Ok(())
         }
         Some("autostart") => cmd_autostart(&args[1..]),
+        Some("update") => cmd_update(&args[1..]),
         Some("import-cam") => cmd_import(&args[1..]),
         Some("init-config") => {
             let p = args.get(1).map(Path::new).map(|p| p.to_path_buf()).unwrap_or_else(default_config_path);

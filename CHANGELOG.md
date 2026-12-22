@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- Self-update: `camlite update` (or `--check`) and a button in Generale > Aggiornamenti download the newest GitHub release, verify its SHA-256 and replace camlite.exe (the old one is kept as camlite.old.exe until the next start). settings.json is never touched. Uses the curl, tar and certutil that ship with Windows, so nothing new is linked in.
+
 ## 0.8.0
 
 - Motherboard LEDs: animated effects (breathing, cycle, rainbow, wave) with speed. They are streamed by CamLite over the verified direct mode (about 15 frames per second), not by firmware effects.
