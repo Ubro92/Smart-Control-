@@ -1,6 +1,6 @@
 [package]
 name = "camlite"
-version = "0.9.1"
+version = "0.10.0"
 edition = "2021"
 description = "Lightweight fan-curve and RGB controller for NZXT Smart Device V2 (CAM replacement)"
 license = "GPL-3.0-or-later"

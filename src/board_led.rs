@@ -7,16 +7,6 @@ use crate::device::HidTransport;
 use crate::{info, warn};
 use anyhow::Result;
 
-fn scaled(hex: &str, brightness: f32, off: bool) -> Result<(u8, u8, u8)> {
-    if off {
-        return Ok((0, 0, 0));
-    }
-    let (r, g, b) = parse_hex_color(hex)?;
-    let k = brightness.clamp(0.0, 1.0);
-    let f = |v: u8| (v as f32 * k).round() as u8;
-    Ok((f(r), f(g), f(b)))
-}
-
 pub const MODES: [&str; 5] = ["static", "breathing", "cycle", "rainbow", "wave"];
 
 fn hsv(h: f32, s: f32, v: f32) -> (u8, u8, u8) {

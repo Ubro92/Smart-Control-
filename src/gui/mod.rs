@@ -4,6 +4,7 @@
 
 mod curve_editor;
 mod board;
+mod overview;
 mod fans;
 mod leds;
 mod lighting;
@@ -36,12 +37,21 @@ fn upd_set(s: UpdState) {
 
 const SAVE_DELAY: Duration = Duration::from_millis(350);
 
+/// Left-hand navigation: one page per device, plus overview and settings.
 #[derive(PartialEq, Clone, Copy)]
-enum Tab {
+enum Page {
+    Overview,
+    Hub,
     Board,
+    Ram,
+    Settings,
+}
+
+/// Tabs inside a device page.
+#[derive(PartialEq, Clone, Copy)]
+enum Sub {
     Fans,
-    Lighting,
-    General,
+    Lights,
 }
 
 pub fn run(path: PathBuf) -> Result<()> {
@@ -68,7 +78,8 @@ struct App {
     path: PathBuf,
     cfg: Config,
     srcs: Vec<Option<SrcUi>>,
-    tab: Tab,
+    page: Page,
+    sub: Sub,
     selected_fan: usize,
     dirty_since: Option<Instant>,
     save_msg: Result<String, String>,
@@ -93,7 +104,8 @@ impl App {
             path,
             srcs: Vec::new(),
             cfg,
-            tab: Tab::Fans,
+            page: Page::Overview,
+            sub: Sub::Fans,
             selected_fan: 0,
             dirty_since: None,
             save_msg: Ok("Impostazioni caricate".into()),
@@ -112,10 +124,15 @@ impl App {
             l.test_led = None;
         }
         app.rebuild_sources();
-        // handy for screenshots / tests: CAMLITE_GUI_TAB=lighting|general
+        // handy for screenshots / tests: CAMLITE_GUI_TAB=hub|board|ram|settings
         match std::env::var("CAMLITE_GUI_TAB").as_deref() {
-            Ok("lighting") => app.tab = Tab::Lighting,
-            Ok("general") => app.tab = Tab::General,
+            Ok("hub") => app.page = Page::Hub,
+            Ok("board") => app.page = Page::Board,
+            Ok("ram") => {
+                app.page = Page::Ram;
+                app.sub = Sub::Lights;
+            }
+            Ok("settings") => app.page = Page::Settings,
             _ => {}
         }
         app
@@ -225,6 +242,52 @@ impl App {
         }
     }
 
+    /// Title and tab strip of a device page; returns the tabs that exist for it.
+    fn device_header(&mut self, ui: &mut egui::Ui, title: &str, subtitle: &str, tabs: &[(Sub, &str)]) {
+        ui.label(egui::RichText::new(title).strong().size(22.0));
+        ui.weak(subtitle);
+        if !tabs.iter().any(|(s, _)| *s == self.sub) {
+            self.sub = tabs[0].0;
+        }
+        ui.horizontal(|ui| {
+            for (s, label) in tabs {
+                if theme::chip(ui, self.sub == *s, *label).clicked() {
+                    self.sub = *s;
+                }
+            }
+        });
+        ui.add_space(4.0);
+    }
+
+    fn page_ui(&mut self, ui: &mut egui::Ui) {
+        use crate::config::FanKind;
+        match self.page {
+            Page::Overview => self.overview_page(ui),
+            Page::Hub => {
+                self.device_header(ui, "Hub NZXT Smart Device V2", "Ventole e luci collegate all'hub", &[(Sub::Fans, "Ventole"), (Sub::Lights, "Illuminazione")]);
+                match self.sub {
+                    Sub::Fans => self.fans_tab(ui, FanKind::Nzxt),
+                    Sub::Lights => self.lighting_tab(ui),
+                }
+            }
+            Page::Board => {
+                self.device_header(ui, "ASUS TUF GAMING B650-PLUS WIFI", "Ventole e LED della scheda madre", &[(Sub::Fans, "Ventole"), (Sub::Lights, "Illuminazione")]);
+                match self.sub {
+                    Sub::Fans => {
+                        self.board_fans(ui);
+                        self.fans_tab(ui, FanKind::Mobo);
+                    }
+                    Sub::Lights => self.board_lights(ui),
+                }
+            }
+            Page::Ram => {
+                self.device_header(ui, "Memoria RAM", "Moduli con controller LED ENE", &[(Sub::Lights, "Illuminazione")]);
+                self.ram_lights(ui);
+            }
+            Page::Settings => self.general_tab(ui),
+        }
+    }
+
     fn connection_label(&self, ui: &mut egui::Ui) {
         let (color, text) = match &self.live {
             Some(s) if s.connected => (theme::OK, "Controller connesso"),
@@ -248,28 +311,36 @@ impl eframe::App for App {
         self.live = status::read_status();
         let narrow = ui.available_width() < 760.0;
 
-        let nav = |ui: &mut egui::Ui, tab: &mut Tab| {
-            for (t, label) in [(Tab::Fans, "Ventole"), (Tab::Board, "Scheda madre"), (Tab::Lighting, "Illuminazione"), (Tab::General, "Generale")] {
-                if theme::chip(ui, *tab == t, label).clicked() {
-                    *tab = t;
+        let nav = |ui: &mut egui::Ui, page: &mut Page| {
+            let mut entry = |ui: &mut egui::Ui, p: Page, label: &str| {
+                if theme::chip(ui, *page == p, label).clicked() {
+                    *page = p;
                 }
-            }
+            };
+            entry(ui, Page::Overview, "Panoramica");
+            ui.add_space(4.0);
+            ui.weak("DISPOSITIVI");
+            entry(ui, Page::Hub, "Hub NZXT");
+            entry(ui, Page::Board, "Scheda madre");
+            entry(ui, Page::Ram, "Memoria RAM");
+            ui.add_space(4.0);
+            entry(ui, Page::Settings, "Impostazioni");
         };
 
         if narrow {
             egui::Panel::top("nav").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("CamLite").strong().color(theme::ACCENT).size(18.0));
-                    nav(ui, &mut self.tab);
+                    nav(ui, &mut self.page);
                 });
             });
         } else {
-            egui::Panel::left("nav").exact_size(180.0).resizable(false).show(ui, |ui| {
+            egui::Panel::left("nav").exact_size(190.0).resizable(false).show(ui, |ui| {
                 ui.add_space(8.0);
                 ui.label(egui::RichText::new("CamLite").strong().color(theme::ACCENT).size(26.0));
-                ui.weak("Ventole e RGB");
+                ui.weak("Ventole e luci del PC");
                 ui.add_space(14.0);
-                ui.vertical(|ui| nav(ui, &mut self.tab));
+                ui.vertical(|ui| nav(ui, &mut self.page));
             });
         }
         egui::Panel::bottom("status").show(ui, |ui| {
@@ -284,12 +355,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(4.0);
-                match self.tab {
-                    Tab::Fans => self.fans_tab(ui),
-                    Tab::Board => self.board_tab(ui),
-                    Tab::Lighting => self.lighting_tab(ui),
-                    Tab::General => self.general_tab(ui),
-                }
+                self.page_ui(ui);
                 ui.add_space(8.0);
             });
         });

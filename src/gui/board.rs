@@ -1,4 +1,4 @@
-//! "Scheda madre" tab: opt-in control of the motherboard fan headers (Super I/O).
+//! Motherboard and RAM pages: fan headers (Super I/O), Aura LEDs, ENE RAM LEDs.
 
 use super::{theme, App};
 use crate::config::FanKind;
@@ -6,7 +6,8 @@ use crate::sensors::superio::HEADER_NAMES;
 use eframe::egui;
 
 impl App {
-    pub(super) fn board_tab(&mut self, ui: &mut egui::Ui) {
+    /// Motherboard fan headers (opt-in) and their live state.
+    pub(super) fn board_fans(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
         theme::card(ui, Some("Ventole della scheda madre"), |ui| {
             let mut on = self.cfg.mobo_fans;
@@ -38,6 +39,51 @@ impl App {
                 }
             });
         }
+        theme::card(ui, Some("Stato attuale"), |ui| {
+            let Some(live) = &self.live else {
+                ui.weak("Valori live non disponibili (programma in background non attivo).");
+                return;
+            };
+            let mut any = false;
+            egui::Grid::new("mobo_live").num_columns(3).spacing([24.0, 6.0]).show(ui, |ui| {
+                ui.strong("Intestazione");
+                ui.strong("Giri/min");
+                ui.strong("Duty");
+                ui.end_row();
+                for (i, name) in HEADER_NAMES.iter().enumerate() {
+                    let rpm = live.sensors.get(&format!("fan.mobo.{}.rpm", i + 1));
+                    let duty = live.sensors.get(&format!("fan.mobo.{}.duty", i + 1));
+                    if rpm.is_none() && duty.is_none() {
+                        continue;
+                    }
+                    any = true;
+                    ui.label(*name);
+                    ui.label(rpm.map_or("-".into(), |v| format!("{v:.0}")));
+                    ui.label(duty.map_or("-".into(), |v| format!("{v:.0}%")));
+                    ui.end_row();
+                }
+            });
+            if !any {
+                ui.weak("Chip Super I/O non rilevato: attiva l'opzione sopra e verifica che PawnIO sia installato.");
+            }
+            let temps: Vec<_> = live.sensors.iter().filter(|(k, _)| k.starts_with("mobo.temp.")).collect();
+            if !temps.is_empty() {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    for (k, v) in temps {
+                        ui.label(format!("{}: {v:.0} °C", k.trim_start_matches("mobo.temp.")));
+                    }
+                });
+            }
+        });
+        if changed {
+            self.mark_dirty();
+        }
+    }
+
+    /// Motherboard LEDs (Aura).
+    pub(super) fn board_lights(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
         theme::card(ui, Some("LED della scheda madre (ASUS Aura)"), |ui| {
             let b = &mut self.cfg.board_led;
             changed |= ui.checkbox(&mut b.enabled, "Gestisci i LED della scheda madre con CamLite").changed();
@@ -81,6 +127,14 @@ impl App {
                 changed |= ui.checkbox(&mut b.off, "Spegni tutti i LED").changed();
             }
         });
+        if changed {
+            self.mark_dirty();
+        }
+    }
+
+    /// RAM LEDs (ENE) and the read-only scan.
+    pub(super) fn ram_lights(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
         theme::card(ui, Some("LED delle RAM (ENE, DDR5)"), |ui| {
             let r = &mut self.cfg.ram_led;
             changed |= ui.checkbox(&mut r.enabled, "Gestisci i LED delle RAM con CamLite").changed();
@@ -167,44 +221,6 @@ impl App {
                 }
             }
         });
-        theme::card(ui, Some("Stato attuale"), |ui| {
-            let Some(live) = &self.live else {
-                ui.weak("Valori live non disponibili (programma in background non attivo).");
-                return;
-            };
-            let mut any = false;
-            egui::Grid::new("mobo_live").num_columns(3).spacing([24.0, 6.0]).show(ui, |ui| {
-                ui.strong("Intestazione");
-                ui.strong("Giri/min");
-                ui.strong("Duty");
-                ui.end_row();
-                for (i, name) in HEADER_NAMES.iter().enumerate() {
-                    let rpm = live.sensors.get(&format!("fan.mobo.{}.rpm", i + 1));
-                    let duty = live.sensors.get(&format!("fan.mobo.{}.duty", i + 1));
-                    if rpm.is_none() && duty.is_none() {
-                        continue;
-                    }
-                    any = true;
-                    ui.label(*name);
-                    ui.label(rpm.map_or("-".into(), |v| format!("{v:.0}")));
-                    ui.label(duty.map_or("-".into(), |v| format!("{v:.0}%")));
-                    ui.end_row();
-                }
-            });
-            if !any {
-                ui.weak("Chip Super I/O non rilevato: attiva l'opzione sopra e verifica che PawnIO sia installato.");
-            }
-            let temps: Vec<_> = live.sensors.iter().filter(|(k, _)| k.starts_with("mobo.temp.")).collect();
-            if !temps.is_empty() {
-                ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    for (k, v) in temps {
-                        ui.label(format!("{}: {v:.0} °C", k.trim_start_matches("mobo.temp.")));
-                    }
-                });
-            }
-        });
-        let _ = FanKind::Mobo;
         if changed {
             self.mark_dirty();
         }

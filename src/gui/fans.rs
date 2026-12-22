@@ -84,35 +84,31 @@ impl App {
         });
     }
 
-    pub(super) fn fans_tab(&mut self, ui: &mut egui::Ui) {
+    /// Fan editor for one kind of fan (the hub's, or the motherboard's).
+    pub(super) fn fans_tab(&mut self, ui: &mut egui::Ui, kind: crate::config::FanKind) {
         self.profile_bar(ui);
-        if self.cfg.fans.is_empty() {
-            ui.label("Nessuna ventola configurata in settings.json.");
+        let visible: Vec<usize> = self.cfg.fans.iter().enumerate().filter(|(_, f)| f.kind == kind && f.enabled).map(|(i, _)| i).collect();
+        if visible.is_empty() {
+            ui.label(if kind == crate::config::FanKind::Mobo {
+                "Nessuna intestazione attiva: accendi l'interruttore di quelle con una ventola collegata (sopra)."
+            } else {
+                "Nessuna ventola configurata in settings.json."
+            });
             return;
         }
+        if !visible.contains(&self.selected_fan) {
+            self.selected_fan = visible[0];
+        }
         ui.horizontal_wrapped(|ui| {
-            for (i, f) in self.cfg.fans.iter().enumerate() {
-                if !f.enabled {
-                    continue;
-                }
-                if theme::chip(ui, self.selected_fan == i, if f.kind == crate::config::FanKind::Mobo { format!("{} · scheda madre", f.name) } else { format!("{} · canale {}", f.name, f.channel) }).clicked() {
+            for &i in &visible {
+                let f = &self.cfg.fans[i];
+                let label = if kind == crate::config::FanKind::Mobo { f.name.clone() } else { format!("{} · canale {}", f.name, f.channel) };
+                if theme::chip(ui, self.selected_fan == i, label).clicked() {
                     self.selected_fan = i;
                 }
             }
         });
-        let mut i = self.selected_fan.min(self.cfg.fans.len() - 1);
-        if !self.cfg.fans[i].enabled {
-            match self.cfg.fans.iter().position(|f| f.enabled) {
-                Some(k) => {
-                    i = k;
-                    self.selected_fan = k;
-                }
-                None => {
-                    ui.label("Nessuna ventola attiva: abilita le intestazioni nella scheda «Scheda madre».");
-                    return;
-                }
-            }
-        }
+        let i = self.selected_fan;
         ui.horizontal_wrapped(|ui| {
             ui.label("Applica solo a questa ventola:");
             for name in [profiles::QUIET, profiles::BALANCED, profiles::PERFORMANCE] {

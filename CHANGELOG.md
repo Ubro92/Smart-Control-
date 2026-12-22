@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- New window layout, one page per device: Overview, Hub NZXT, Scheda madre, Memoria RAM and Impostazioni. Device pages have their own Ventole / Illuminazione tabs, so motherboard and RAM settings are no longer mixed in one tab. Each device's fan editor only shows that device's fans.
+- New Overview page with temperatures, fans and device status.
+
 ## 0.9.1
 
 - Startup reliability: after the Smart Device (re)connects, the lighting is sent again after 3 s and 10 s, and the motherboard and RAM LEDs are sent again 6 s and 25 s after the first apply, in case the controller was still initialising or other software reset it. A failed lighting update is retried on the next tick instead of being dropped.
