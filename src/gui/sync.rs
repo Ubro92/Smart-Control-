@@ -1,0 +1,190 @@
+//! "Sincronizza luci": one effect applied to several devices at once. Each device keeps its
+//! own, richer settings on its page; this only maps a common effect onto them.
+
+use super::{theme, App};
+use crate::config::Config;
+use eframe::egui;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Effect {
+    Fixed,
+    Breathing,
+    Cycle,
+    Rainbow,
+    Off,
+}
+
+pub const EFFECTS: [(Effect, &str); 5] = [
+    (Effect::Fixed, "Fisso"),
+    (Effect::Breathing, "Respiro"),
+    (Effect::Cycle, "Ciclo colore"),
+    (Effect::Rainbow, "Arcobaleno"),
+    (Effect::Off, "Spento"),
+];
+
+#[derive(Clone, Debug)]
+pub struct SyncState {
+    pub hub: bool,
+    pub board: bool,
+    pub ram: bool,
+    pub effect: Effect,
+    pub color: [u8; 3],
+    pub brightness: f32,
+    /// 0 (slow) ..= 1 (fast)
+    pub speed: f32,
+    pub done: Option<String>,
+}
+
+impl Default for SyncState {
+    fn default() -> Self {
+        SyncState { hub: true, board: true, ram: true, effect: Effect::Fixed, color: [255, 80, 0], brightness: 1.0, speed: 0.5, done: None }
+    }
+}
+
+fn hex(c: [u8; 3]) -> String {
+    format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+}
+
+/// Map the common effect onto each selected device. Returns how many devices were changed.
+pub fn apply(cfg: &mut Config, s: &SyncState) -> usize {
+    let mut n = 0;
+    if s.hub {
+        let speed = ["slowest", "slower", "normal", "faster", "fastest"][((s.speed * 4.0).round() as usize).min(4)];
+        let mode = match s.effect {
+            Effect::Fixed => "fixed",
+            Effect::Breathing => "breathing",
+            Effect::Cycle => "spectrum-wave",
+            Effect::Rainbow => "rainbow-flow",
+            Effect::Off => "off",
+        };
+        let def = crate::device::nzxt_sdv2::find_mode(mode);
+        for l in cfg.lighting.iter_mut() {
+            l.mode = mode.into();
+            l.speed = speed.into();
+            l.brightness = s.brightness;
+            l.colors = if def.is_some_and(|d| d.max_colors >= 1) { vec![hex(s.color)] } else { vec![] };
+            l.segments.clear();
+            l.test_led = None;
+            n += 1;
+        }
+    }
+    if s.board {
+        let b = &mut cfg.board_led;
+        b.enabled = true;
+        b.off = s.effect == Effect::Off;
+        b.mode = match s.effect {
+            Effect::Breathing => "breathing",
+            Effect::Cycle => "cycle",
+            Effect::Rainbow => "rainbow",
+            _ => "static",
+        }
+        .into();
+        b.rgb_color = hex(s.color);
+        b.argb_color = hex(s.color);
+        b.brightness = s.brightness;
+        b.speed = 0.3 + s.speed * 3.7;
+        n += 1;
+    }
+    if s.ram {
+        let r = &mut cfg.ram_led;
+        r.enabled = true;
+        r.off = s.effect == Effect::Off;
+        r.mode = match s.effect {
+            Effect::Breathing => "breathing",
+            Effect::Cycle => "spectrum",
+            Effect::Rainbow => "rainbow",
+            _ => "static",
+        }
+        .into();
+        r.color = hex(s.color);
+        r.module_colors.clear();
+        r.module_leds.clear();
+        r.brightness = s.brightness;
+        r.speed = (s.speed * 4.0).round() as u8;
+        n += 1;
+    }
+    n
+}
+
+impl App {
+    pub(super) fn sync_page(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("Sincronizza luci").strong().size(22.0));
+        ui.weak("Scegli i dispositivi e un effetto: viene applicato a tutti insieme. Ogni dispositivo si rifinisce poi nella sua pagina.");
+        let s = &mut self.sync;
+        theme::card(ui, Some("Dispositivi"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut s.hub, "Hub NZXT (ventole e striscia)");
+                ui.checkbox(&mut s.board, "Scheda madre (LED e striscia ARGB)");
+                ui.checkbox(&mut s.ram, "Memoria RAM");
+            });
+        });
+        theme::card(ui, Some("Effetto"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (e, label) in EFFECTS {
+                    if theme::chip(ui, s.effect == e, label).clicked() {
+                        s.effect = e;
+                        s.done = None;
+                    }
+                }
+            });
+            if s.effect != Effect::Off {
+                if matches!(s.effect, Effect::Fixed | Effect::Breathing) {
+                    ui.horizontal(|ui| {
+                        ui.label("Colore:");
+                        ui.color_edit_button_srgb(&mut s.color);
+                    });
+                }
+                ui.add(egui::Slider::new(&mut s.brightness, 0.0..=1.0).text("Luminosità"));
+                if s.effect != Effect::Fixed {
+                    ui.add(egui::Slider::new(&mut s.speed, 0.0..=1.0).text("Velocità"));
+                }
+            }
+        });
+        let any = s.hub || s.board || s.ram;
+        let mut go = false;
+        ui.horizontal(|ui| {
+            go = ui.add_enabled(any, egui::Button::new("Applica ai dispositivi selezionati")).clicked();
+            if let Some(m) = &s.done {
+                ui.colored_label(theme::OK, m);
+            }
+        });
+        if go {
+            let st = self.sync.clone();
+            let n = apply(&mut self.cfg, &st);
+            self.sync.done = Some(format!("Applicato a {n} dispositivi"));
+            self.mark_dirty();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_effect_to_every_device() {
+        let mut cfg = Config::default();
+        let s = SyncState { effect: Effect::Rainbow, ..Default::default() };
+        let n = apply(&mut cfg, &s);
+        assert!(n >= 3);
+        assert!(cfg.lighting.iter().all(|l| l.mode == "rainbow-flow" && l.colors.is_empty()));
+        assert_eq!(cfg.board_led.mode, "rainbow");
+        assert_eq!(cfg.ram_led.mode, "rainbow");
+        assert!(cfg.board_led.enabled && cfg.ram_led.enabled);
+        cfg.validate().unwrap();
+    }
+
+    #[test]
+    fn fixed_sets_colour_and_off_turns_off() {
+        let mut cfg = Config::default();
+        let s = SyncState { effect: Effect::Fixed, color: [0, 128, 255], hub: true, board: true, ram: false, ..Default::default() };
+        apply(&mut cfg, &s);
+        assert_eq!(cfg.lighting[0].colors, vec!["0080FF".to_string()]);
+        assert_eq!(cfg.board_led.argb_color, "0080FF");
+        assert!(!cfg.ram_led.enabled);
+        apply(&mut cfg, &SyncState { effect: Effect::Off, ..s });
+        assert!(cfg.board_led.off);
+        assert_eq!(cfg.lighting[0].mode, "off");
+        cfg.validate().unwrap();
+    }
+}

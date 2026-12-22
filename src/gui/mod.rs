@@ -5,6 +5,7 @@
 mod curve_editor;
 mod board;
 mod overview;
+mod sync;
 mod fans;
 mod leds;
 mod lighting;
@@ -44,6 +45,7 @@ enum Page {
     Hub,
     Board,
     Ram,
+    Sync,
     Settings,
 }
 
@@ -80,6 +82,7 @@ struct App {
     srcs: Vec<Option<SrcUi>>,
     page: Page,
     sub: Sub,
+    sync: sync::SyncState,
     selected_fan: usize,
     dirty_since: Option<Instant>,
     save_msg: Result<String, String>,
@@ -106,6 +109,7 @@ impl App {
             cfg,
             page: Page::Overview,
             sub: Sub::Fans,
+            sync: sync::SyncState::default(),
             selected_fan: 0,
             dirty_since: None,
             save_msg: Ok("Impostazioni caricate".into()),
@@ -288,6 +292,7 @@ impl App {
                 self.device_header(ui, "Memoria RAM", "Moduli con controller LED ENE", &[(Sub::Lights, "Illuminazione")]);
                 self.ram_lights(ui);
             }
+            Page::Sync => self.sync_page(ui),
             Page::Settings => self.general_tab(ui),
         }
     }
@@ -327,6 +332,9 @@ impl eframe::App for App {
             entry(ui, Page::Hub, "Hub NZXT");
             entry(ui, Page::Board, "Scheda madre");
             entry(ui, Page::Ram, "Memoria RAM");
+            ui.add_space(4.0);
+            ui.weak("STRUMENTI");
+            entry(ui, Page::Sync, "Sincronizza luci");
             ui.add_space(4.0);
             entry(ui, Page::Settings, "Impostazioni");
         };

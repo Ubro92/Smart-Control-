@@ -110,9 +110,13 @@ impl App {
         });
         let i = self.selected_fan;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Applica solo a questa ventola:");
+            ui.label("Profilo di questa ventola:");
+            let current = self.cfg.fans[i].clone();
+            let matching = [profiles::QUIET, profiles::BALANCED, profiles::PERFORMANCE]
+                .into_iter()
+                .find(|n| profiles::preset_fans(n, std::slice::from_ref(&current)).is_some_and(|p| p[0] == current));
             for name in [profiles::QUIET, profiles::BALANCED, profiles::PERFORMANCE] {
-                if theme::chip(ui, false, name).clicked() {
+                if theme::chip(ui, matching == Some(name), name).clicked() {
                     if let Some(p) = profiles::preset_fans(name, std::slice::from_ref(&self.cfg.fans[i])) {
                         self.cfg.fans[i] = p[0].clone();
                         self.rebuild_sources();
@@ -120,6 +124,7 @@ impl App {
                     }
                 }
             }
+            theme::chip(ui, matching.is_none(), "Personalizzato").on_hover_text("Si attiva da solo quando modifichi curva, limiti o filtro");
         });
         let sensors: Vec<String> = self.known_sensors().into_iter().filter(|s| !s.starts_with("fan.")).collect();
         let (channel, kind) = (self.cfg.fans[i].channel, self.cfg.fans[i].kind);

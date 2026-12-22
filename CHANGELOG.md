@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- New page "Sincronizza luci": pick devices (hub, motherboard, RAM) and one effect (fixed, breathing, colour cycle, rainbow, off), colour, brightness and speed, and apply it to all of them at once.
+- Fans: the per-fan profile row now shows which preset the fan matches (Silenzioso / Bilanciato / Prestazioni) or "Personalizzato" when the curve, limits or filter were edited.
+
 ## 0.11.0
 
 - The program is now called **Tabula** (was CamLite): tabula.exe, tabula.log, scheduled task "Tabula", new icon file name, README rewritten. Settings are untouched.

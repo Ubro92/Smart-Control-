@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const API: &str = "https://api.github.com/repos/Ubro92/Smart-Control-/releases/latest";
+const API: &str = "https://api.github.com/repos/Ubro92/Tabula/releases/latest";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, PartialEq)]
