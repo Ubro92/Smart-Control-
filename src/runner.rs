@@ -24,7 +24,13 @@ pub struct Runner<T: HidTransport> {
     last_connect_try: Option<f64>,
     last_send: f64,
     last_t: Option<f64>,
+    /// Times (virtual clock) at which the lighting is sent again after a connect: the
+    /// controller can still be initialising right after it appears and drop the first writes.
+    lighting_resend: Vec<f64>,
 }
+
+/// Seconds after a (re)connect at which the lighting is re-sent.
+const LIGHTING_SETTLE_S: [f64; 2] = [3.0, 10.0];
 
 pub struct StepReport {
     pub outcomes: Vec<FanOutcome>,
@@ -79,7 +85,7 @@ impl<T: HidTransport> Runner<T> {
     pub fn new(cfg: Config, connect: Connector<T>) -> Self {
         let engine = Engine::new(&cfg);
         let mobo_engine = Engine::for_kind(&cfg, FanKind::Mobo);
-        Runner { cfg, engine, mobo_engine, mobo: None, connect, dev: None, last_connect_try: None, last_send: f64::MIN / 2.0, last_t: None }
+        Runner { cfg, engine, mobo_engine, mobo: None, connect, dev: None, last_connect_try: None, last_send: f64::MIN / 2.0, last_t: None, lighting_resend: vec![] }
     }
 
     /// Apply edited settings without restarting: lighting is re-sent, curves take effect
@@ -117,6 +123,7 @@ impl<T: HidTransport> Runner<T> {
             if let Some(d) = self.dev.as_mut() {
                 if let Err(e) = apply_lighting(d, &cfg) {
                     warn!("could not apply the new lighting: {e:#}");
+                    self.lighting_resend.insert(0, f64::MIN); // retry on the next tick
                 }
             }
         }
@@ -139,6 +146,7 @@ impl<T: HidTransport> Runner<T> {
             Ok(d) => {
                 self.dev = Some(d);
                 self.engine.invalidate_sent();
+                self.lighting_resend = LIGHTING_SETTLE_S.iter().map(|s| t + s).collect();
             }
             Err(e) => warn!("controller not available: {e:#}"),
         }
@@ -158,6 +166,16 @@ impl<T: HidTransport> Runner<T> {
         }
         if self.dev.is_none() {
             self.try_connect(t);
+        }
+
+        if self.lighting_resend.first().is_some_and(|due| t >= *due) {
+            self.lighting_resend.remove(0);
+            if let Some(d) = self.dev.as_mut() {
+                info!("re-sending the lighting after the controller settled");
+                if let Err(e) = apply_lighting(d, &self.cfg) {
+                    warn!("could not re-apply the lighting: {e:#}");
+                }
+            }
         }
 
         let outcomes = self.engine.tick(readings, dt as f32);
@@ -367,6 +385,22 @@ mod tests {
         r.runner.step(1.0, &temp(40.0));
         assert_eq!(*r.connects.borrow(), 1);
         assert!(duty_writes(&r.hid).iter().any(|d| *d > 0), "new curve is used");
+    }
+
+    #[test]
+    fn lighting_is_sent_again_after_connect() {
+        let mut r = rig();
+        r.runner.step(0.0, &temp(40.0));
+        let first = color_writes(&r.hid);
+        assert!(first >= 1);
+        r.runner.step(1.0, &temp(40.0));
+        assert_eq!(color_writes(&r.hid), first, "not yet");
+        r.runner.step(3.5, &temp(40.0));
+        assert_eq!(color_writes(&r.hid), first * 2, "re-sent once after 3 s");
+        r.runner.step(11.0, &temp(40.0));
+        assert_eq!(color_writes(&r.hid), first * 3, "and once more after 10 s");
+        r.runner.step(12.0, &temp(40.0));
+        assert_eq!(color_writes(&r.hid), first * 3, "then never again");
     }
 
     #[test]

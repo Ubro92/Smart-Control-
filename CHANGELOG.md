@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- Startup reliability: after the Smart Device (re)connects, the lighting is sent again after 3 s and 10 s, and the motherboard and RAM LEDs are sent again 6 s and 25 s after the first apply, in case the controller was still initialising or other software reset it. A failed lighting update is retried on the next tick instead of being dropped.
+
 ## 0.9.0
 
 - Self-update: `camlite update` (or `--check`) and a button in Generale > Aggiornamenti download the newest GitHub release, verify its SHA-256 and replace camlite.exe (the old one is kept as camlite.old.exe until the next start). settings.json is never touched. Uses the curl, tar and certutil that ship with Windows, so nothing new is linked in.

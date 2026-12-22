@@ -241,6 +241,10 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut ram_applied: Option<camlite::config::RamLedCfg> = None;
     let mut ram_next = Instant::now();
     let mut ram_last_err = String::new();
+    // The Aura/ENE controllers can be reset by other software (Armoury Crate services) or
+    // not be ready right after logon: send the settings again a little later, once per start.
+    let mut settle: Vec<Instant> = Vec::new();
+    let mut settle_armed = false;
 
     let start = Instant::now();
     let mut last_summary = Instant::now() - Duration::from_secs(3600);
@@ -270,11 +274,20 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             }
         }
 
+        if settle.first().is_some_and(|t| Instant::now() >= *t) {
+            settle.remove(0);
+            board_applied = None;
+            ram_applied = None;
+        }
         if board_cfg.enabled && board_applied.as_ref() != Some(&board_cfg) && Instant::now() >= board_next {
             match camlite::board_led::apply(&board_cfg) {
                 Ok(()) => {
                     board_applied = Some(board_cfg.clone());
                     board_last_err.clear();
+                    if !settle_armed {
+                        settle_armed = true;
+                        settle = vec![Instant::now() + Duration::from_secs(6), Instant::now() + Duration::from_secs(25)];
+                    }
                 }
                 Err(e) => {
                     let m = format!("{e:#}");
@@ -292,6 +305,10 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                 Ok(()) => {
                     ram_applied = Some(ram_cfg.clone());
                     ram_last_err.clear();
+                    if !settle_armed {
+                        settle_armed = true;
+                        settle = vec![Instant::now() + Duration::from_secs(6), Instant::now() + Duration::from_secs(25)];
+                    }
                 }
                 Err(e) => {
                     let m = format!("{e:#}");
