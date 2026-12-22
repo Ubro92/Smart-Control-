@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0
+
+- New look: left navigation with an accent bar, a profile selector always visible at the top right, and effect tiles with small painted pictures (fixed, breathing, pulse, colour cycle, rainbow, chase, off) on the hub, motherboard, RAM and sync pages instead of drop-down lists. The hub still offers every effect in "Tutti gli effetti".
+
 ## 0.12.0
 
 - New page "Sincronizza luci": pick devices (hub, motherboard, RAM) and one effect (fixed, breathing, colour cycle, rainbow, off), colour, brightness and speed, and apply it to all of them at once.

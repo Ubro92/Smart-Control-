@@ -69,3 +69,113 @@ pub fn chip(ui: &mut egui::Ui, selected: bool, text: impl Into<String>) -> egui:
     let label = if selected { egui::RichText::new(text).color(Color32::WHITE).strong() } else { egui::RichText::new(text) };
     ui.add(egui::Button::new(label).selected(selected).corner_radius(CornerRadius::same(16)).min_size(egui::vec2(0.0, 30.0)))
 }
+
+/// Small pictures for lighting effects, painted with plain shapes (no image files).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Glyph {
+    Dot,
+    Pulse,
+    Flash,
+    Cycle,
+    Rainbow,
+    Wave,
+    Chase,
+    Off,
+}
+
+fn arc_points(c: egui::Pos2, r: f32, from: f32, to: f32) -> Vec<egui::Pos2> {
+    let n = 18;
+    (0..=n)
+        .map(|i| {
+            let a = from + (to - from) * i as f32 / n as f32;
+            c + egui::vec2(a.cos(), a.sin()) * r
+        })
+        .collect()
+}
+
+fn paint_glyph(p: &egui::Painter, c: egui::Pos2, g: Glyph, col: Color32) {
+    let st = Stroke::new(2.2, col);
+    match g {
+        Glyph::Dot => {
+            p.circle_filled(c, 9.0, ACCENT);
+        }
+        Glyph::Pulse => {
+            let pts = [(-16.0, 4.0), (-8.0, 4.0), (-4.0, -10.0), (2.0, 12.0), (6.0, 0.0), (16.0, 0.0)];
+            p.add(egui::Shape::line(pts.iter().map(|(x, y)| c + egui::vec2(*x, *y)).collect(), st));
+        }
+        Glyph::Flash => {
+            let pts = [(0.0, -14.0), (3.0, -3.0), (14.0, 0.0), (3.0, 3.0), (0.0, 14.0), (-3.0, 3.0), (-14.0, 0.0), (-3.0, -3.0), (0.0, -14.0)];
+            p.add(egui::Shape::line(pts.iter().map(|(x, y)| c + egui::vec2(*x, *y)).collect(), st));
+        }
+        Glyph::Cycle => {
+            for k in 0..4 {
+                let a = k as f32 * std::f32::consts::TAU / 4.0;
+                p.add(egui::Shape::line(arc_points(c, 12.0, a, a + 1.1), st));
+            }
+        }
+        Glyph::Rainbow => {
+            for (r, col2) in [(14.0, Color32::from_rgb(255, 80, 0)), (9.5, Color32::from_rgb(240, 200, 60)), (5.0, Color32::from_rgb(80, 160, 255))] {
+                p.add(egui::Shape::line(arc_points(c + egui::vec2(0.0, 7.0), r, std::f32::consts::PI, std::f32::consts::TAU), Stroke::new(2.4, col2)));
+            }
+        }
+        Glyph::Wave => {
+            let pts: Vec<_> = (0..=20).map(|i| c + egui::vec2(-16.0 + i as f32 * 1.6, (i as f32 * 0.55).sin() * 7.0)).collect();
+            p.add(egui::Shape::line(pts, st));
+        }
+        Glyph::Chase => {
+            for k in 0..6 {
+                let a = k as f32 * std::f32::consts::TAU / 6.0;
+                let alpha = (60 + k * 38) as u8;
+                p.circle_filled(c + egui::vec2(a.cos(), a.sin()) * 12.0, 2.6, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), alpha));
+            }
+        }
+        Glyph::Off => {
+            p.circle_stroke(c, 11.0, st);
+            p.line_segment([c + egui::vec2(-8.0, 8.0), c + egui::vec2(8.0, -8.0)], st);
+        }
+    }
+}
+
+/// Selectable tile with a painted picture and a label: one per lighting effect.
+pub fn effect_tile(ui: &mut egui::Ui, selected: bool, label: &str, glyph: Glyph) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(92.0, 76.0), egui::Sense::click());
+    let hovered = resp.hovered();
+    let p = ui.painter();
+    let fill = if selected { Color32::from_rgb(44, 30, 22) } else if hovered { Color32::from_rgb(40, 44, 54) } else { CARD };
+    p.rect_filled(rect, CornerRadius::same(10), fill);
+    p.rect_stroke(rect, CornerRadius::same(10), Stroke::new(1.0, if selected { ACCENT } else { CARD_EDGE }), egui::StrokeKind::Inside);
+    let col = if selected { Color32::WHITE } else { Color32::from_gray(190) };
+    paint_glyph(p, rect.center_top() + egui::vec2(0.0, 26.0), glyph, col);
+    p.text(rect.center_bottom() - egui::vec2(0.0, 8.0), egui::Align2::CENTER_BOTTOM, label, FontId::proportional(13.0), col);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Row of effect tiles; returns the id of the one clicked.
+pub fn effect_grid<'a>(ui: &mut egui::Ui, current: &str, options: &[(&'a str, &str, Glyph)]) -> Option<&'a str> {
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        for (id, label, g) in options {
+            if effect_tile(ui, current == *id, label, *g).clicked() {
+                picked = Some(*id);
+            }
+        }
+    });
+    picked
+}
+
+/// Full-width entry of the left navigation, with an accent bar when selected.
+pub fn nav_item(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::click());
+    let p = ui.painter();
+    if selected {
+        p.rect_filled(rect, CornerRadius::same(8), Color32::from_rgb(40, 44, 54));
+        p.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 7.0), egui::vec2(3.0, 20.0)), CornerRadius::same(2), ACCENT);
+    } else if resp.hovered() {
+        p.rect_filled(rect, CornerRadius::same(8), Color32::from_rgb(30, 33, 40));
+    }
+    let col = if selected { Color32::WHITE } else { Color32::from_gray(190) };
+    let font = FontId::proportional(15.0);
+    p.text(rect.left_center() + egui::vec2(14.0, 0.0), egui::Align2::LEFT_CENTER, label, font, col);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}

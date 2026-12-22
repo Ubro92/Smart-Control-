@@ -137,7 +137,11 @@ impl App {
                 app.sub = Sub::Lights;
             }
             Ok("settings") => app.page = Page::Settings,
+            Ok("sync") => app.page = Page::Sync,
             _ => {}
+        }
+        if std::env::var("CAMLITE_GUI_SUB").as_deref() == Ok("lights") {
+            app.sub = Sub::Lights;
         }
         app
     }
@@ -322,20 +326,20 @@ impl eframe::App for App {
 
         let nav = |ui: &mut egui::Ui, page: &mut Page| {
             let mut entry = |ui: &mut egui::Ui, p: Page, label: &str| {
-                if theme::chip(ui, *page == p, label).clicked() {
+                if theme::nav_item(ui, *page == p, label).clicked() {
                     *page = p;
                 }
             };
             entry(ui, Page::Overview, "Panoramica");
-            ui.add_space(4.0);
+            ui.add_space(10.0);
             ui.weak("DISPOSITIVI");
             entry(ui, Page::Hub, "Hub NZXT");
             entry(ui, Page::Board, "Scheda madre");
             entry(ui, Page::Ram, "Memoria RAM");
-            ui.add_space(4.0);
+            ui.add_space(10.0);
             ui.weak("STRUMENTI");
             entry(ui, Page::Sync, "Sincronizza luci");
-            ui.add_space(4.0);
+            ui.add_space(10.0);
             entry(ui, Page::Settings, "Impostazioni");
         };
 
@@ -355,6 +359,27 @@ impl eframe::App for App {
                 ui.vertical(|ui| nav(ui, &mut self.page));
             });
         }
+        egui::Panel::top("profilebar").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let active = self.cfg.active_profile.clone();
+                    let mut pick = None;
+                    egui::ComboBox::from_id_salt("global_profile").selected_text(&active).show_ui(ui, |ui| {
+                        for n in self.cfg.profile_names() {
+                            if ui.selectable_label(n == active, &n).clicked() {
+                                pick = Some(n);
+                            }
+                        }
+                    });
+                    ui.label("Profilo ventole:");
+                    if let Some(n) = pick.filter(|n| *n != active) {
+                        self.cfg.select_profile(&n);
+                        self.rebuild_sources();
+                        self.mark_dirty();
+                    }
+                });
+            });
+        });
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 match &self.save_msg {

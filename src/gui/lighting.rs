@@ -95,8 +95,17 @@ impl App {
     fn effect_card(&mut self, ui: &mut egui::Ui, idx: usize) -> bool {
         let mut changed = false;
         let led = &mut self.cfg.lighting[idx];
+        use super::theme::Glyph as G;
+        if let Some(m) = theme::effect_grid(
+            ui,
+            &led.mode,
+            &[("fixed", "Fisso", G::Dot), ("breathing", "Respiro", G::Pulse), ("pulse", "Pulsazione", G::Flash), ("spectrum-wave", "Ciclo colore", G::Cycle), ("rainbow-flow", "Arcobaleno", G::Rainbow), ("covering-marquee", "Inseguimento", G::Chase), ("off", "Spento", G::Off)],
+        ) {
+            led.mode = m.to_string();
+            changed = true;
+        }
         ui.horizontal_wrapped(|ui| {
-            ui.label("Effetto:");
+            ui.label("Tutti gli effetti:");
             egui::ComboBox::from_id_salt(("mode", led.channel)).selected_text(mode_label(&led.mode)).show_ui(ui, |ui| {
                 for m in MODES {
                     if ui.selectable_label(led.mode == m.name, mode_label(m.name)).clicked() {

@@ -120,8 +120,10 @@ impl App {
         });
         theme::card(ui, Some("Effetto"), |ui| {
             ui.horizontal_wrapped(|ui| {
-                for (e, label) in EFFECTS {
-                    if theme::chip(ui, s.effect == e, label).clicked() {
+                ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                let glyphs = [theme::Glyph::Dot, theme::Glyph::Pulse, theme::Glyph::Cycle, theme::Glyph::Rainbow, theme::Glyph::Off];
+                for ((e, label), g) in EFFECTS.into_iter().zip(glyphs) {
+                    if theme::effect_tile(ui, s.effect == e, label, g).clicked() {
                         s.effect = e;
                         s.done = None;
                     }

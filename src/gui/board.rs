@@ -103,13 +103,12 @@ impl App {
                     changed |= pick(ui, "LED sulla scheda / header RGB 12 V:", &mut b.rgb_color);
                     changed |= pick(ui, "Header indirizzabile (ARGB):", &mut b.argb_color);
                 });
-                egui::ComboBox::from_label("Effetto (animato da Tabula)")
-                    .selected_text(b.mode.clone())
-                    .show_ui(ui, |ui| {
-                        for m in crate::board_led::MODES {
-                            changed |= ui.selectable_value(&mut b.mode, m.to_string(), m).changed();
-                        }
-                    });
+                ui.label("Effetto (animato da Tabula)");
+                use super::theme::Glyph as G;
+                if let Some(m) = theme::effect_grid(ui, &b.mode, &[("static", "Fisso", G::Dot), ("breathing", "Respiro", G::Pulse), ("cycle", "Ciclo colore", G::Cycle), ("rainbow", "Arcobaleno", G::Rainbow), ("wave", "Onda", G::Wave)]) {
+                    b.mode = m.to_string();
+                    changed = true;
+                }
                 if b.mode != "static" {
                     changed |= ui.add(egui::Slider::new(&mut b.speed, 0.1..=5.0).text("Velocità")).changed();
                 }
@@ -195,13 +194,12 @@ impl App {
                         });
                     }
                 }
-                egui::ComboBox::from_label("Effetto (hardware, sperimentale)")
-                    .selected_text(r.mode.clone())
-                    .show_ui(ui, |ui| {
-                        for m in crate::ram_led::MODES {
-                            changed |= ui.selectable_value(&mut r.mode, m.to_string(), m).changed();
-                        }
-                    });
+                ui.label("Effetto (hardware, sperimentale)");
+                use super::theme::Glyph as G;
+                if let Some(m) = theme::effect_grid(ui, &r.mode, &[("static", "Fisso", G::Dot), ("breathing", "Respiro", G::Pulse), ("flashing", "Lampeggio", G::Flash), ("spectrum", "Spettro", G::Cycle), ("rainbow", "Arcobaleno", G::Rainbow)]) {
+                    r.mode = m.to_string();
+                    changed = true;
+                }
                 if r.mode != "static" {
                     let mut sp = r.speed as i32;
                     if ui.add(egui::Slider::new(&mut sp, 0..=4).text("Velocità")).changed() {
