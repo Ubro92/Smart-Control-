@@ -39,7 +39,12 @@ pub fn color_bytes(cfg: &RamLedCfg, module: usize, leds: usize) -> Result<Vec<u8
     let k = cfg.brightness.clamp(0.0, 1.0);
     let f = |v: u8| (v as f32 * k).round() as u8;
     let mut v = Vec::with_capacity(leds * 3);
-    for _ in 0..leds {
+    for i in 0..leds {
+        let own = cfg.module_leds.get(module).and_then(|m| m.get(i)).filter(|c| !c.is_empty());
+        let (r, g, b) = match (own, cfg.off) {
+            (Some(h), false) if effect_id(&cfg.mode).is_none() => parse_hex_color(h)?,
+            _ => (r, g, b),
+        };
         v.extend_from_slice(&[f(r), f(b), f(g)]);
     }
     Ok(v)
@@ -108,6 +113,8 @@ mod tests {
         let two = RamLedCfg { module_colors: vec![String::new(), "0000FF".into()], ..Default::default() };
         assert_eq!(&color_bytes(&two, 0, 1).unwrap(), &[0xFF, 0x00, 0x50]);
         assert_eq!(&color_bytes(&two, 1, 1).unwrap(), &[0x00, 0xFF, 0x00]);
+        let per = RamLedCfg { module_leds: vec![vec![String::new(), "00FF00".into()]], ..Default::default() };
+        assert_eq!(&color_bytes(&per, 0, 2).unwrap(), &[0xFF, 0x00, 0x50, 0x00, 0x00, 0xFF]);
         assert_eq!(effect_id("rainbow"), Some(5));
         assert_eq!(effect_id("static"), None);
     }

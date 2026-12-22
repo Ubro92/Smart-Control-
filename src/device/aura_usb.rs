@@ -91,6 +91,19 @@ impl<T: HidTransport> AuraUsb<T> {
         Ok((name, cfg))
     }
 
+    /// Put a channel in direct mode (once, before streaming frames).
+    pub fn enter_direct(&mut self, channel: u8) -> Result<()> {
+        self.t.write(&mode_packet(channel))
+    }
+
+    /// Send one frame of colours to a channel already in direct mode.
+    pub fn send_frame(&mut self, channel: u8, colors: &[(u8, u8, u8)]) -> Result<()> {
+        for p in direct_packets(channel, colors) {
+            self.t.write(&p)?;
+        }
+        self.t.write(&commit_packet())
+    }
+
     pub fn set_direct(&mut self, channel: u8, colors: &[(u8, u8, u8)]) -> Result<()> {
         self.t.write(&mode_packet(channel))?;
         for p in direct_packets(channel, colors) {

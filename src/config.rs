@@ -286,11 +286,15 @@ pub struct BoardLedCfg {
     pub argb_headers: u8,
     /// All LEDs off (overrides the colours).
     pub off: bool,
+    /// "static", "breathing", "cycle", "rainbow" or "wave" (animated by CamLite).
+    pub mode: String,
+    /// Animation speed, 0.1 ..= 5.
+    pub speed: f32,
 }
 
 impl Default for BoardLedCfg {
     fn default() -> Self {
-        BoardLedCfg { enabled: false, rgb_color: "FF5000".into(), argb_color: "FF5000".into(), brightness: 1.0, argb_leds: 30, argb_headers: 1, off: false }
+        BoardLedCfg { enabled: false, rgb_color: "FF5000".into(), argb_color: "FF5000".into(), brightness: 1.0, argb_leds: 30, argb_headers: 1, off: false, mode: "static".into(), speed: 1.0 }
     }
 }
 
@@ -304,6 +308,8 @@ pub struct RamLedCfg {
     pub off: bool,
     /// Optional colour per module (in address order); empty/missing entries use `color`.
     pub module_colors: Vec<String>,
+    /// Optional colour per LED of each module (static mode); empty entries use the module colour.
+    pub module_leds: Vec<Vec<String>>,
     /// "static", "breathing", "flashing", "spectrum" or "rainbow" (hardware effects of the ENE chip).
     pub mode: String,
     /// Effect speed 0 (slow) ..= 4 (fast).
@@ -312,7 +318,7 @@ pub struct RamLedCfg {
 
 impl Default for RamLedCfg {
     fn default() -> Self {
-        RamLedCfg { enabled: false, color: "FF5000".into(), brightness: 1.0, off: false, module_colors: vec![], mode: "static".into(), speed: 2 }
+        RamLedCfg { enabled: false, color: "FF5000".into(), brightness: 1.0, off: false, module_colors: vec![], module_leds: vec![], mode: "static".into(), speed: 2 }
     }
 }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Motherboard LEDs: animated effects (breathing, cycle, rainbow, wave) with speed. They are streamed by CamLite over the verified direct mode (about 15 frames per second), not by firmware effects.
+- RAM LEDs: colour of each single LED (8 per module) in static mode.
+
 ## 0.7.0
 
 - RAM LEDs: per-module colour (module 1 / module 2) and hardware effects of the ENE chip (breathing, flashing, spectrum, rainbow) with speed. Effects are experimental (register values from OpenRGB, not from Armoury Crate).

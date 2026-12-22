@@ -57,6 +57,16 @@ impl App {
                     changed |= pick(ui, "LED sulla scheda / header RGB 12 V:", &mut b.rgb_color);
                     changed |= pick(ui, "Header indirizzabile (ARGB):", &mut b.argb_color);
                 });
+                egui::ComboBox::from_label("Effetto (animato da CamLite)")
+                    .selected_text(b.mode.clone())
+                    .show_ui(ui, |ui| {
+                        for m in crate::board_led::MODES {
+                            changed |= ui.selectable_value(&mut b.mode, m.to_string(), m).changed();
+                        }
+                    });
+                if b.mode != "static" {
+                    changed |= ui.add(egui::Slider::new(&mut b.speed, 0.1..=5.0).text("Velocità")).changed();
+                }
                 changed |= ui.add(egui::Slider::new(&mut b.brightness, 0.0..=1.0).text("Luminosità")).changed();
                 let mut n = b.argb_leds as u32;
                 if ui.add(egui::Slider::new(&mut n, 1..=120).text("LED sull'header indirizzabile")).changed() {
@@ -104,6 +114,32 @@ impl App {
                             }
                         }
                     });
+                }
+                if r.mode == "static" {
+                    if r.module_leds.len() < 2 {
+                        r.module_leds.resize(2, vec![]);
+                    }
+                    for i in 0..2 {
+                        r.module_leds[i].resize(8, String::new());
+                        egui::CollapsingHeader::new(format!("Modulo {}: colore dei singoli LED", i + 1)).id_salt(("ramleds", i)).show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                for l in 0..8 {
+                                    let base = if r.module_colors[i].is_empty() { r.color.clone() } else { r.module_colors[i].clone() };
+                                    let cur = if r.module_leds[i][l].is_empty() { base } else { r.module_leds[i][l].clone() };
+                                    let (cr, cg, cb) = crate::config::parse_hex_color(&cur).unwrap_or((255, 80, 0));
+                                    let mut c = [cr, cg, cb];
+                                    if ui.color_edit_button_srgb(&mut c).changed() {
+                                        r.module_leds[i][l] = format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
+                                        changed = true;
+                                    }
+                                }
+                            });
+                            if ui.button("Azzera (usa il colore del modulo)").clicked() {
+                                r.module_leds[i] = vec![String::new(); 8];
+                                changed = true;
+                            }
+                        });
+                    }
                 }
                 egui::ComboBox::from_label("Effetto (hardware, sperimentale)")
                     .selected_text(r.mode.clone())
