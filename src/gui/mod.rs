@@ -1,4 +1,4 @@
-//! The settings window (`camlite gui`). It only edits `settings.json`; the background
+//! The settings window (`tabula gui`). It only edits `settings.json`; the background
 //! process notices the change and applies it live. Live temperatures/duties come from the
 //! status file the background process publishes while this window is open.
 
@@ -60,11 +60,11 @@ pub fn run(path: PathBuf) -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1040.0, 720.0])
             .with_min_inner_size([600.0, 460.0])
-            .with_title("CamLite"),
+            .with_title("Tabula"),
         ..Default::default()
     };
     eframe::run_native(
-        "CamLite",
+        "Tabula",
         opts,
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
@@ -184,7 +184,7 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         if ui.button("Scarica e installa").clicked() {
-                            upd_set(UpdState::Busy("Download e installazione in corso, poi CamLite si riavvia da solo…"));
+                            upd_set(UpdState::Busy("Download e installazione in corso, poi Tabula si riavvia da solo…"));
                             std::thread::spawn(move || {
                                 let res = crate::update::install(&r).and_then(|exe| crate::update::restart(&exe));
                                 match res {
@@ -215,7 +215,7 @@ impl App {
         });
         theme::card(ui, Some("Avvio"), |ui| {
             let mut on = self.autostart_on;
-            if ui.checkbox(&mut on, "Avvia CamLite all'accesso a Windows (come amministratore, senza richiesta UAC)").changed() {
+            if ui.checkbox(&mut on, "Avvia Tabula all'accesso a Windows (come amministratore, senza richiesta UAC)").changed() {
                 match autostart::set_enabled(on) {
                     Ok(_) => {
                         self.autostart_on = on;
@@ -334,14 +334,14 @@ impl eframe::App for App {
         if narrow {
             egui::Panel::top("nav").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new("CamLite").strong().color(theme::ACCENT).size(18.0));
+                    ui.label(egui::RichText::new("Tabula").strong().color(theme::ACCENT).size(18.0));
                     nav(ui, &mut self.page);
                 });
             });
         } else {
             egui::Panel::left("nav").exact_size(190.0).resizable(false).show(ui, |ui| {
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new("CamLite").strong().color(theme::ACCENT).size(26.0));
+                ui.label(egui::RichText::new("Tabula").strong().color(theme::ACCENT).size(26.0));
                 ui.weak("Ventole e luci del PC");
                 ui.add_space(14.0);
                 ui.vertical(|ui| nav(ui, &mut self.page));

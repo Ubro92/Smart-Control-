@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- The program is now called **Tabula** (was CamLite): tabula.exe, tabula.log, scheduled task "Tabula", new icon file name, README rewritten. Settings are untouched.
+- Migration: a CamLite 0.10.x updater installs this build as camlite.exe (the zip carries a copy under that name for that reason). On first start it copies itself to tabula.exe, starts it, deletes camlite.exe and moves the autostart task to the new name.
+- The log file is now tabula.log; the old camlite.log is left in place and can be deleted.
+
 ## 0.10.1
 
 - Updater: after installing, CamLite now quits the old process cleanly (motherboard fans go back to the BIOS), starts the new version by itself and deletes the previous camlite.exe. `camlite update --no-restart` keeps the old behaviour. (Takes effect from the update after this one: the version doing the update is the one that decides.)

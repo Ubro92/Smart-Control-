@@ -3,7 +3,7 @@
 * **liquidctl** (GPL-3.0-or-later, https://github.com/liquidctl/liquidctl): the USB HID protocol of the
   NZXT Smart Device V2 (report layouts, lighting mode table) was taken from its `SmartDevice2` driver and
   every packet is checked byte-for-byte against it in `tests/fixtures/golden_packets.json`.
-  Because of this, CamLite is released under GPL-3.0-or-later as well.
+  Because of this, Tabula is released under GPL-3.0-or-later as well.
 * **PawnIO** (driver GPL-2.0 with exceptions; modules LGPL-2.1-or-later, https://github.com/namazso/PawnIO):
   used at runtime for reading the AMD Ryzen temperature. The driver is NOT part of this project (install it
   from https://pawnio.eu). `assets/pawnio/AMDFamily17.bin` is the signed module from the official PawnIO.Modules

@@ -186,7 +186,7 @@ fn hundred() -> f32 {
 pub struct LedCfg {
     /// LED channel on the Smart Device: 1 or 2.
     pub channel: u8,
-    /// See `camlite modes`. Default "fixed".
+    /// See `tabula modes`. Default "fixed".
     #[serde(default = "fixed")]
     pub mode: String,
     /// Hex colors "RRGGBB" (as many as the mode needs).
@@ -286,7 +286,7 @@ pub struct BoardLedCfg {
     pub argb_headers: u8,
     /// All LEDs off (overrides the colours).
     pub off: bool,
-    /// "static", "breathing", "cycle", "rainbow" or "wave" (animated by CamLite).
+    /// "static", "breathing", "cycle", "rainbow" or "wave" (animated by Tabula).
     pub mode: String,
     /// Animation speed, 0.1 ..= 5.
     pub speed: f32,
@@ -570,7 +570,7 @@ mod tests {
 
     #[test]
     fn first_run_creates_settings_file() {
-        let dir = std::env::temp_dir().join(format!("camlite-first-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tabula-first-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("settings.json");
         let (c, created) = Config::load_or_create(&f).unwrap();

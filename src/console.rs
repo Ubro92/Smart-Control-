@@ -14,7 +14,7 @@ mod imp {
         fn MessageBoxW(hwnd: isize, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
 
-    /// The release exe has no console of its own. For command-line use (`camlite sensors`, ...)
+    /// The release exe has no console of its own. For command-line use (`tabula sensors`, ...)
     /// borrow the console of the terminal it was started from and point stdout/stderr at it.
     pub fn attach_parent_console() {
         const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;

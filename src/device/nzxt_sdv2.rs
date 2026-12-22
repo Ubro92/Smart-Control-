@@ -132,7 +132,7 @@ pub fn scale_color(c: (u8, u8, u8), brightness: f32) -> (u8, u8, u8) {
 
 /// Build the lighting packet for a mode. `colors` are (R, G, B).
 pub fn color_packet(cid: u8, mode: &str, colors: &[(u8, u8, u8)], speed: Speed) -> Result<Packet> {
-    let def = find_mode(mode).ok_or_else(|| anyhow::anyhow!("unknown lighting mode '{mode}' (see `camlite modes`)"))?;
+    let def = find_mode(mode).ok_or_else(|| anyhow::anyhow!("unknown lighting mode '{mode}' (see `tabula modes`)"))?;
     let mut cols: Vec<(u8, u8, u8)> = colors.to_vec();
     if cols.len() < def.min_colors {
         bail!("mode '{mode}' needs at least {} color(s)", def.min_colors);

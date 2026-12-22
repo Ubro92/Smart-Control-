@@ -101,7 +101,7 @@ mod tests {
     use super::*;
     #[test]
     fn open_and_lock() {
-        let m = NamedMutex::open("Global\\CamLiteTestMutex").unwrap();
+        let m = NamedMutex::open("Global\\TabulaTestMutex").unwrap();
         let g = m.lock(100);
         assert!(g.is_some());
     }

@@ -1,45 +1,45 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use anyhow::{anyhow, bail, Context, Result};
-use camlite::config::{parse_hex_color, Config};
-use camlite::device::hid::{open_smart_device, HidApiTransport};
-use camlite::device::nzxt_sdv2::{self, scale_color, Speed, SmartDevice2};
-use camlite::elevate;
-use camlite::runner::Runner;
-use camlite::sensors::winmutex::NamedMutex;
-use camlite::sensors::SensorHub;
-use camlite::status::{self, FanLive, StatusFile};
-use camlite::{cam_import, info, log, warn};
+use tabula::config::{parse_hex_color, Config};
+use tabula::device::hid::{open_smart_device, HidApiTransport};
+use tabula::device::nzxt_sdv2::{self, scale_color, Speed, SmartDevice2};
+use tabula::elevate;
+use tabula::runner::Runner;
+use tabula::sensors::winmutex::NamedMutex;
+use tabula::sensors::SensorHub;
+use tabula::status::{self, FanLive, StatusFile};
+use tabula::{cam_import, info, log, warn};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const HELP: &str = "\
-camlite - lightweight fan curve + RGB controller for NZXT Smart Device V2
+tabula - lightweight fan curve + RGB controller for NZXT Smart Device V2
 
 USAGE:
-  camlite [run] [--config FILE] [-v] [--no-elevate]
+  tabula [run] [--config FILE] [-v] [--no-elevate]
                                         run in the background with a tray icon (fan curves + lighting);
                                         double-clicking the exe does exactly this, and double-clicking
                                         it again opens the settings window
-                                        settings.json and camlite.log live next to the exe (portable)
-  camlite gui [--config FILE]           open the settings window (curves, sensors, colours)
-  camlite sensors                       list available temperature sensors and values
-  camlite ramscan                       read-only survey of the RAM SMBus (Administrator prompt)
-  camlite update [--check|--no-restart]              download and install the newest release from GitHub
-                                        (only camlite.exe is replaced; settings are kept)
-  camlite status                        detect the Smart Device, show firmware, accessories, fan RPM
-  camlite fan <1|2|3|all> <duty%>       set a fixed fan duty once
-  camlite color <1|2|all> <mode> [RRGGBB ...] [--brightness 0-1] [--speed S]
-  camlite modes                         list lighting modes
-  camlite import-cam <dir> [-o FILE]    build a config from NZXT CAM's JSON files
+                                        settings.json and tabula.log live next to the exe (portable)
+  tabula gui [--config FILE]           open the settings window (curves, sensors, colours)
+  tabula sensors                       list available temperature sensors and values
+  tabula ramscan                       read-only survey of the RAM SMBus (Administrator prompt)
+  tabula update [--check|--no-restart]              download and install the newest release from GitHub
+                                        (only tabula.exe is replaced; settings are kept)
+  tabula status                        detect the Smart Device, show firmware, accessories, fan RPM
+  tabula fan <1|2|3|all> <duty%>       set a fixed fan duty once
+  tabula color <1|2|all> <mode> [RRGGBB ...] [--brightness 0-1] [--speed S]
+  tabula modes                         list lighting modes
+  tabula import-cam <dir> [-o FILE]    build a config from NZXT CAM's JSON files
                                         (dir = %APPDATA%\\NZXT CAM\\DataStorage\\latest\\user)
-  camlite init-config [FILE]            write default settings
-  camlite autostart <on|off|status>   optional: start at logon (elevated) via Task Scheduler;
+  tabula init-config [FILE]            write default settings
+  tabula autostart <on|off|status>   optional: start at logon (elevated) via Task Scheduler;
                                         run once from an Administrator prompt, no files installed
 
-Close NZXT CAM (and disable its autostart) before using camlite: two programs must not
+Close NZXT CAM (and disable its autostart) before using tabula: two programs must not
 drive the same controller. Reading the CPU temperature needs the PawnIO driver and an
 elevated (Administrator) process.
 ";
@@ -76,7 +76,7 @@ fn connect() -> Result<Dev> {
     Ok(dev)
 }
 
-const INSTANCE_MUTEX: &str = "Local\\CamLiteSingleInstance";
+const INSTANCE_MUTEX: &str = "Local\\TabulaSingleInstance";
 
 fn mtime(p: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
@@ -107,8 +107,8 @@ fn parse_config_arg(args: &[String]) -> Result<PathBuf> {
 
 fn cmd_gui(args: &[String]) -> Result<()> {
     let path = parse_config_arg(args)?;
-    log::init(Some(&exe_dir().join("camlite.log")));
-    camlite::gui::run(path)
+    log::init(Some(&exe_dir().join("tabula.log")));
+    tabula::gui::run(path)
 }
 
 fn cmd_run(args: &[String]) -> Result<()> {
@@ -124,11 +124,11 @@ fn cmd_run(args: &[String]) -> Result<()> {
             other => bail!("unknown option '{other}'"),
         }
     }
-    log::init(Some(&exe_dir().join("camlite.log")));
+    log::init(Some(&exe_dir().join("tabula.log")));
 
     // Already running (even elevated, which a normal process cannot open): show the settings instead.
     if NamedMutex::open_unique(INSTANCE_MUTEX).is_none() {
-        info!("CamLite is already running: opening the settings window");
+        info!("Tabula is already running: opening the settings window");
         spawn_gui(&path);
         return Ok(());
     }
@@ -151,9 +151,9 @@ fn cmd_run(args: &[String]) -> Result<()> {
     if created {
         info!("first run: wrote default settings to {}", path.display());
     }
-    info!("CamLite {} started, settings {}", env!("CARGO_PKG_VERSION"), path.display());
+    info!("Tabula {} started, settings {}", env!("CARGO_PKG_VERSION"), path.display());
 
-    let channels: Vec<u8> = cfg.fans.iter().filter(|f| f.kind == camlite::config::FanKind::Nzxt).map(|f| f.channel).collect();
+    let channels: Vec<u8> = cfg.fans.iter().filter(|f| f.kind == tabula::config::FanKind::Nzxt).map(|f| f.channel).collect();
     let failsafe = cfg.failsafe_duty.round() as u8;
 
     // If the process panics (release builds abort) leave the fans at a safe speed.
@@ -161,7 +161,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
         let channels = channels.clone();
         std::panic::set_hook(Box::new(move |p| {
             warn!("panic: {p}");
-            camlite::sensors::superio::emergency_restore();
+            tabula::sensors::superio::emergency_restore();
             if let Ok(mut d) = connect() {
                 for ch in &channels {
                     let _ = d.set_duty(*ch, failsafe);
@@ -175,7 +175,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
         let stop = stop.clone();
         ctrlc::set_handler(move || stop.store(true, Ordering::SeqCst)).context("cannot install Ctrl+C handler")?;
     }
-    let tooltip = Arc::new(Mutex::new(String::from("CamLite")));
+    let tooltip = Arc::new(Mutex::new(String::from("Tabula")));
 
     #[cfg(windows)]
     {
@@ -187,7 +187,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
             s2.store(true, Ordering::SeqCst); // if the loop ended, take the tray down with it
         });
         let p3 = path.clone();
-        camlite::tray::run(stop.clone(), tooltip, move || spawn_gui(&p3));
+        tabula::tray::run(stop.clone(), tooltip, move || spawn_gui(&p3));
         stop.store(true, Ordering::SeqCst);
         let _ = worker.join();
         Ok(())
@@ -199,7 +199,7 @@ fn cmd_run(args: &[String]) -> Result<()> {
     }
 }
 
-fn tooltip_text(readings: &std::collections::HashMap<String, f32>, outcomes: &[camlite::engine::FanOutcome], connected: bool) -> String {
+fn tooltip_text(readings: &std::collections::HashMap<String, f32>, outcomes: &[tabula::engine::FanOutcome], connected: bool) -> String {
     let mut parts: Vec<String> = Vec::new();
     if let Some(t) = readings.get("cpu.tctl") {
         parts.push(format!("CPU {t:.0}°C"));
@@ -212,7 +212,7 @@ fn tooltip_text(readings: &std::collections::HashMap<String, f32>, outcomes: &[c
     if !connected {
         parts.push("controller non trovato".into());
     }
-    let mut text = format!("CamLite - {}", parts.join(" | "));
+    let mut text = format!("Tabula - {}", parts.join(" | "));
     while text.encode_utf16().count() > 120 {
         text.pop();
     }
@@ -234,11 +234,11 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     }
     let mut cfg_mtime = mtime(path);
     let mut board_cfg = cfg.board_led.clone();
-    let mut board_applied: Option<camlite::config::BoardLedCfg> = None;
+    let mut board_applied: Option<tabula::config::BoardLedCfg> = None;
     let mut board_next = Instant::now();
     let mut board_last_err = String::new();
     let mut ram_cfg = cfg.ram_led.clone();
-    let mut ram_applied: Option<camlite::config::RamLedCfg> = None;
+    let mut ram_applied: Option<tabula::config::RamLedCfg> = None;
     let mut ram_next = Instant::now();
     let mut ram_last_err = String::new();
     // The Aura/ENE controllers can be reset by other software (Armoury Crate services) or
@@ -251,7 +251,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut last_duty: Vec<(u8, u8)> = Vec::new();
 
     while !stop.load(Ordering::SeqCst) {
-        if camlite::status::take_stop_request() {
+        if tabula::status::take_stop_request() {
             info!("stop requested (update): quitting");
             stop.store(true, Ordering::SeqCst);
             break;
@@ -285,7 +285,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             ram_applied = None;
         }
         if board_cfg.enabled && board_applied.as_ref() != Some(&board_cfg) && Instant::now() >= board_next {
-            match camlite::board_led::apply(&board_cfg) {
+            match tabula::board_led::apply(&board_cfg) {
                 Ok(()) => {
                     board_applied = Some(board_cfg.clone());
                     board_last_err.clear();
@@ -306,7 +306,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
         }
 
         if ram_cfg.enabled && ram_applied.as_ref() != Some(&ram_cfg) && Instant::now() >= ram_next {
-            match camlite::ram_led::apply(&ram_cfg) {
+            match tabula::ram_led::apply(&ram_cfg) {
                 Ok(()) => {
                     ram_applied = Some(ram_cfg.clone());
                     ram_last_err.clear();
@@ -413,7 +413,7 @@ fn cmd_ramscan() -> Result<()> {
         }
         bail!("Administrator rights are needed to read the SMBus");
     }
-    let report = match camlite::sensors::smbus::survey() {
+    let report = match tabula::sensors::smbus::survey() {
         Ok(lines) => {
             let mut t = lines.join("\n");
             if lines.len() <= 1 {
@@ -426,28 +426,28 @@ fn cmd_ramscan() -> Result<()> {
     let path = exe_dir().join("ramscan.txt");
     let _ = std::fs::write(&path, &report);
     println!("{report}");
-    camlite::console::message_box("CamLite - ramscan", &format!("{report}\n\n(saved to {})", path.display()));
+    tabula::console::message_box("Tabula - ramscan", &format!("{report}\n\n(saved to {})", path.display()));
     Ok(())
 }
 
 fn cmd_update(args: &[String]) -> Result<()> {
-    let rel = camlite::update::latest()?;
-    println!("installed: {}   latest: {}", camlite::update::CURRENT, rel.tag);
-    if !camlite::update::is_newer(rel.version, camlite::update::CURRENT) {
+    let rel = tabula::update::latest()?;
+    println!("installed: {}   latest: {}", tabula::update::CURRENT, rel.tag);
+    if !tabula::update::is_newer(rel.version, tabula::update::CURRENT) {
         println!("already up to date");
         return Ok(());
     }
     if args.iter().any(|a| a == "--check") {
-        println!("a newer version is available (run `camlite update` to install it)");
+        println!("a newer version is available (run `tabula update` to install it)");
         return Ok(());
     }
     println!("downloading {} ...", rel.url);
-    let exe = camlite::update::install(&rel)?;
+    let exe = tabula::update::install(&rel)?;
     if args.iter().any(|a| a == "--no-restart") {
-        println!("updated: restart CamLite to use the new version");
+        println!("updated: restart Tabula to use the new version");
     } else {
         println!("updated: restarting");
-        camlite::update::restart(&exe)?;
+        tabula::update::restart(&exe)?;
     }
     Ok(())
 }
@@ -480,7 +480,7 @@ fn parse_fan_channels(s: &str) -> Result<Vec<u8>> {
 
 fn cmd_fan(args: &[String]) -> Result<()> {
     if args.len() != 2 {
-        bail!("usage: camlite fan <1|2|3|all> <duty%>");
+        bail!("usage: tabula fan <1|2|3|all> <duty%>");
     }
     let chans = parse_fan_channels(&args[0])?;
     let duty: u8 = args[1].trim_end_matches('%').parse().map_err(|_| anyhow!("duty must be 0..100"))?;
@@ -497,7 +497,7 @@ fn cmd_fan(args: &[String]) -> Result<()> {
 
 fn cmd_color(args: &[String]) -> Result<()> {
     if args.len() < 2 {
-        bail!("usage: camlite color <1|2|all> <mode> [RRGGBB ...] [--brightness 0-1] [--speed S]");
+        bail!("usage: tabula color <1|2|all> <mode> [RRGGBB ...] [--brightness 0-1] [--speed S]");
     }
     let chans: Vec<u8> = match args[0].as_str() {
         "all" => vec![1, 2],
@@ -525,10 +525,10 @@ fn cmd_color(args: &[String]) -> Result<()> {
 
 fn cmd_autostart(args: &[String]) -> Result<()> {
     match args.first().map(|s| s.as_str()) {
-        Some("on") => println!("{}", camlite::autostart::set_enabled(true)?),
-        Some("off") => println!("{}", camlite::autostart::set_enabled(false)?),
-        Some("status") => println!("{}", if camlite::autostart::is_enabled() { "on" } else { "off" }),
-        _ => bail!("usage: camlite autostart <on|off|status>"),
+        Some("on") => println!("{}", tabula::autostart::set_enabled(true)?),
+        Some("off") => println!("{}", tabula::autostart::set_enabled(false)?),
+        Some("status") => println!("{}", if tabula::autostart::is_enabled() { "on" } else { "off" }),
+        _ => bail!("usage: tabula autostart <on|off|status>"),
     }
     Ok(())
 }
@@ -543,7 +543,7 @@ fn cmd_import(args: &[String]) -> Result<()> {
             d => dir = Some(PathBuf::from(d)),
         }
     }
-    let dir = dir.ok_or_else(|| anyhow!("usage: camlite import-cam <dir> [-o FILE]"))?;
+    let dir = dir.ok_or_else(|| anyhow!("usage: tabula import-cam <dir> [-o FILE]"))?;
     let (cfg, warnings) = cam_import::import_dir(&dir)?;
     for w in warnings {
         println!("warning: {w}");
@@ -556,16 +556,23 @@ fn cmd_import(args: &[String]) -> Result<()> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The release exe has no console: borrow the terminal's one for command-line commands.
-    let windowed = matches!(args.first().map(|s| s.as_str()), None | Some("run") | Some("gui") | Some("--after-update"));
+    let windowed = matches!(args.first().map(|s| s.as_str()), None | Some("run") | Some("gui") | Some("--after-update") | Some("--migrated"));
     if !windowed {
-        camlite::console::attach_parent_console();
+        tabula::console::attach_parent_console();
     }
     let mut args = args;
+    if args.first().map(|s| s.as_str()) == Some("--migrated") && args.len() >= 2 {
+        let old = PathBuf::from(args.remove(1));
+        args.remove(0);
+        tabula::update::finish_migration(&old);
+    } else if args.first().map(|s| s.as_str()) != Some("--migrated") && tabula::update::migrate_from_camlite() {
+        return;
+    }
     if args.first().map(|s| s.as_str()) == Some("--after-update") {
         args.remove(0);
-        camlite::update::finish_update();
+        tabula::update::finish_update();
     }
-    camlite::update::cleanup();
+    tabula::update::cleanup();
     let res = match args.first().map(|s| s.as_str()) {
         None => cmd_run(&[]),
         Some("run") => cmd_run(&args[1..]),
@@ -599,7 +606,7 @@ fn main() {
         log::write("ERROR", &text);
         if windowed {
             // no console to read: show the problem in a dialog
-            camlite::console::message_box("CamLite", &text);
+            tabula::console::message_box("Tabula", &text);
         }
         std::process::exit(1);
     }

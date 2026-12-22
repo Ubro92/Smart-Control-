@@ -40,15 +40,15 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 pub fn status_path() -> PathBuf {
-    tmp("camlite-status.json")
+    tmp("tabula-status.json")
 }
 
 pub fn gui_flag_path() -> PathBuf {
-    tmp("camlite-gui.flag")
+    tmp("tabula-gui.flag")
 }
 
 fn stop_flag_path() -> PathBuf {
-    tmp("camlite-stop.flag")
+    tmp("tabula-stop.flag")
 }
 
 /// Ask the running background process to quit cleanly (used by the updater).
@@ -86,7 +86,7 @@ pub fn gui_open() -> bool {
 
 pub fn write_status(s: &StatusFile) {
     if let Ok(text) = serde_json::to_string(s) {
-        let tmp_path = tmp("camlite-status.json.tmp");
+        let tmp_path = tmp("tabula-status.json.tmp");
         if std::fs::write(&tmp_path, text).is_ok() {
             let _ = std::fs::rename(&tmp_path, status_path());
         }

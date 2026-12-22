@@ -1,6 +1,6 @@
 //! Self-update from the project's GitHub releases. No HTTP library is linked: Windows 10+
 //! ships `curl.exe`, `tar.exe` (which reads zip files) and `certutil.exe`, and those are used
-//! instead. Only `camlite.exe` is replaced; `settings.json` and the logs are never touched.
+//! instead. Only `tabula.exe` is replaced; `settings.json` and the logs are never touched.
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::Value;
@@ -70,7 +70,7 @@ fn run(cmd: &mut Command, what: &str) -> Result<Vec<u8>> {
 /// Ask GitHub for the newest release.
 pub fn latest() -> Result<Release> {
     let out = run(
-        Command::new("curl").args(["-sSL", "--max-time", "20", "-H", "User-Agent: CamLite", "-H", "Accept: application/vnd.github+json", API]),
+        Command::new("curl").args(["-sSL", "--max-time", "20", "-H", "User-Agent: Tabula", "-H", "Accept: application/vnd.github+json", API]),
         "curl",
     )?;
     parse_release(&String::from_utf8_lossy(&out))
@@ -96,7 +96,7 @@ fn find_exe(dir: &Path) -> Option<PathBuf> {
             if let Some(f) = find_exe(&p) {
                 return Some(f);
             }
-        } else if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("camlite.exe")) {
+        } else if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("tabula.exe")) {
             return Some(p);
         }
     }
@@ -105,7 +105,7 @@ fn find_exe(dir: &Path) -> Option<PathBuf> {
 
 /// Name the running exe is moved to while it is replaced; deleted at the next start.
 pub fn old_exe(exe: &Path) -> PathBuf {
-    exe.with_file_name("camlite.old.exe")
+    exe.with_file_name("tabula.old.exe")
 }
 
 /// Remove the leftover of a previous update (call at startup, errors ignored).
@@ -117,7 +117,7 @@ pub fn cleanup() {
 }
 
 /// Download, verify and install `rel` over the running executable. The new version starts
-/// the next time CamLite is launched.
+/// the next time Tabula is launched.
 pub fn install(rel: &Release) -> Result<PathBuf> {
     let exe = std::env::current_exe()?;
     let dir = exe.with_file_name("update-tmp");
@@ -138,7 +138,7 @@ pub fn install(rel: &Release) -> Result<PathBuf> {
         let out = dir.join("x");
         std::fs::create_dir_all(&out)?;
         run(Command::new("tar").arg("-xf").arg(&zip).arg("-C").arg(&out), "tar")?;
-        let new_exe = find_exe(&out).ok_or_else(|| anyhow!("camlite.exe not found in the download"))?;
+        let new_exe = find_exe(&out).ok_or_else(|| anyhow!("tabula.exe not found in the download"))?;
         let old = old_exe(&exe);
         let _ = std::fs::remove_file(&old);
         std::fs::rename(&exe, &old).context("cannot move the running program aside")?;
@@ -166,6 +166,43 @@ pub fn restart(exe: &Path) -> Result<()> {
     }
     cmd.spawn().context("cannot start the new version")?;
     Ok(())
+}
+
+/// A release made while the program was still called CamLite is installed by that old updater
+/// as `camlite.exe`. When running under that name, copy ourselves to `tabula.exe`, start it and
+/// tell the caller to exit.
+pub fn migrate_from_camlite() -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    if !exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("camlite.exe")) {
+        return false;
+    }
+    let new = exe.with_file_name("tabula.exe");
+    if std::fs::copy(&exe, &new).is_err() {
+        return false; // keep running under the old name rather than not at all
+    }
+    let mut cmd = Command::new(&new);
+    cmd.arg("--migrated").arg(&exe).current_dir(exe.parent().unwrap_or(Path::new(".")));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0000_0008 | 0x0000_0200);
+    }
+    cmd.spawn().is_ok()
+}
+
+/// Second half of the migration, run by `tabula.exe`: remove the old files once the old
+/// process has quit, and move the autostart task to the new name.
+pub fn finish_migration(old: &Path) {
+    let old_old = old.with_file_name("camlite.old.exe");
+    for _ in 0..60 {
+        let a = !old.exists() || std::fs::remove_file(old).is_ok();
+        let b = !old_old.exists() || std::fs::remove_file(&old_old).is_ok();
+        if a && b {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    crate::autostart::migrate_old_task();
 }
 
 /// First thing the new version does after an update: wait until the previous one has quit
@@ -200,7 +237,7 @@ mod tests {
 
     #[test]
     fn release_json() {
-        let j = r#"{"tag_name":"v0.9.0-build.30","body":"notes","assets":[{"name":"CamLite-0.9.0.zip","browser_download_url":"https://x/y.zip","digest":"sha256:ABCD"}]}"#;
+        let j = r#"{"tag_name":"v0.9.0-build.30","body":"notes","assets":[{"name":"Tabula-0.9.0.zip","browser_download_url":"https://x/y.zip","digest":"sha256:ABCD"}]}"#;
         let r = parse_release(j).unwrap();
         assert_eq!(r.version, (0, 9, 0));
         assert_eq!(r.url, "https://x/y.zip");
@@ -220,7 +257,7 @@ mod tests {
 
     #[test]
     fn install_swaps_the_exe_name_logic() {
-        let p = Path::new("C:/x/camlite.exe");
-        assert_eq!(old_exe(p), Path::new("C:/x/camlite.old.exe"));
+        let p = Path::new("C:/x/tabula.exe");
+        assert_eq!(old_exe(p), Path::new("C:/x/tabula.old.exe"));
     }
 }

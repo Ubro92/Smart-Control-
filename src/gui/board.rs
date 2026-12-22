@@ -19,7 +19,7 @@ impl App {
                 }
                 changed = true;
             }
-            ui.weak("Disattivato: le ventole restano sotto il controllo del BIOS. Attivo: CamLite imposta la velocità secondo le curve della scheda Ventole e restituisce il controllo al BIOS quando si chiude.");
+            ui.weak("Disattivato: le ventole restano sotto il controllo del BIOS. Attivo: Tabula imposta la velocità secondo le curve della scheda Ventole e restituisce il controllo al BIOS quando si chiude.");
             ui.weak("Per sicurezza CPU Fan e CPU OPT non scendono sotto il 20% e la pompa AIO sotto il 50%.");
             if self.cfg.mobo_fans {
                 ui.weak("Le curve di ogni intestazione si modificano nella scheda Ventole (voci «scheda madre»).");
@@ -27,11 +27,11 @@ impl App {
         });
         if self.cfg.mobo_fans {
             theme::card(ui, Some("Chi comanda ogni intestazione"), |ui| {
-                ui.weak("Se non è spuntata, l'intestazione resta sotto la curva del BIOS (CamLite non la tocca). Spunta solo quelle con una ventola collegata.");
+                ui.weak("Se non è spuntata, l'intestazione resta sotto la curva del BIOS (Tabula non la tocca). Spunta solo quelle con una ventola collegata.");
                 for ch in 1..=7u8 {
                     if let Some(f) = self.cfg.fans.iter_mut().find(|f| f.kind == FanKind::Mobo && f.channel == ch) {
                         let mut on = f.enabled;
-                        if ui.checkbox(&mut on, format!("{}: controlla CamLite", f.name)).changed() {
+                        if ui.checkbox(&mut on, format!("{}: controlla Tabula", f.name)).changed() {
                             f.enabled = on;
                             changed = true;
                         }
@@ -86,7 +86,7 @@ impl App {
         let mut changed = false;
         theme::card(ui, Some("LED della scheda madre (ASUS Aura)"), |ui| {
             let b = &mut self.cfg.board_led;
-            changed |= ui.checkbox(&mut b.enabled, "Gestisci i LED della scheda madre con CamLite").changed();
+            changed |= ui.checkbox(&mut b.enabled, "Gestisci i LED della scheda madre con Tabula").changed();
             ui.weak("Controller USB Aura 0B05:19AF. Chiudi Armoury Crate / Aura Sync, altrimenti si contendono i LED. Spenta = i LED restano come li lascia la scheda.");
             if b.enabled {
                 let pick = |ui: &mut egui::Ui, label: &str, hex: &mut String| -> bool {
@@ -103,7 +103,7 @@ impl App {
                     changed |= pick(ui, "LED sulla scheda / header RGB 12 V:", &mut b.rgb_color);
                     changed |= pick(ui, "Header indirizzabile (ARGB):", &mut b.argb_color);
                 });
-                egui::ComboBox::from_label("Effetto (animato da CamLite)")
+                egui::ComboBox::from_label("Effetto (animato da Tabula)")
                     .selected_text(b.mode.clone())
                     .show_ui(ui, |ui| {
                         for m in crate::board_led::MODES {
@@ -137,7 +137,7 @@ impl App {
         let mut changed = false;
         theme::card(ui, Some("LED delle RAM (ENE, DDR5)"), |ui| {
             let r = &mut self.cfg.ram_led;
-            changed |= ui.checkbox(&mut r.enabled, "Gestisci i LED delle RAM con CamLite").changed();
+            changed |= ui.checkbox(&mut r.enabled, "Gestisci i LED delle RAM con Tabula").changed();
             ui.weak("Per ora colore fisso. Solo controller ENE verificati (AUDA0-E6K5-0101); scrive solo i registri LED, mai l'SPD. Chiudi Armoury Crate / Aura Sync / HWiNFO.");
             if r.enabled {
                 let (cr, cg, cb) = crate::config::parse_hex_color(&r.color).unwrap_or((255, 80, 0));

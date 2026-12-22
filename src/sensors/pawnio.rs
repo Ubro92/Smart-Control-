@@ -8,7 +8,7 @@
 //! The module binary (`assets/pawnio/AMDFamily17.bin`, signed build from the official
 //! PawnIO.Modules release 0.2.11, LGPL-2.1-or-later) is embedded in the executable.
 //! A newer `AMDFamily17.bin` placed next to the exe (or set via `pawnio_module`) overrides it.
-//! The driver itself must be installed (https://pawnio.eu) and CamLite must run elevated.
+//! The driver itself must be installed (https://pawnio.eu) and Tabula must run elevated.
 
 use super::winmutex::NamedMutex;
 use super::SensorProvider;
@@ -219,7 +219,7 @@ mod win {
                 let code = unsafe { GetLastError() };
                 match code {
                     2 | 3 => bail!("PawnIO driver not found (error {code}): install it from https://pawnio.eu"),
-                    5 => bail!("access to PawnIO denied (error 5): run camlite as Administrator"),
+                    5 => bail!("access to PawnIO denied (error 5): run tabula as Administrator"),
                     _ => bail!("cannot open the PawnIO device (Windows error {code})"),
                 }
             }
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn override_lookup_prefers_explicit_path() {
-        let dir = std::env::temp_dir().join(format!("camlite-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tabula-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("custom.bin");
         std::fs::write(&f, b"x").unwrap();

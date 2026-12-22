@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn missing_files_keep_defaults() {
-        let dir = std::env::temp_dir().join(format!("camlite-imp-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tabula-imp-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (cfg, warnings) = import_dir(&dir).unwrap();
         assert_eq!(warnings.len(), 2);

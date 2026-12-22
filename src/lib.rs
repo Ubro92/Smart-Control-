@@ -1,4 +1,4 @@
-//! CamLite - lightweight fan-curve and RGB controller for NZXT Smart Device V2.
+//! Tabula - lightweight fan-curve and RGB controller for NZXT Smart Device V2.
 
 pub mod autostart;
 pub mod board_led;

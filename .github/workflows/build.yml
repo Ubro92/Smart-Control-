@@ -31,10 +31,13 @@ jobs:
         run: |
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
           "VERSION=$ver" >> $env:GITHUB_ENV
-          $name = "CamLite-$ver"
+          $name = "Tabula-$ver"
           $d = "dist/$name"
           New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item target/release/camlite.exe $d
+          Copy-Item target/release/tabula.exe $d
+          # transition from the old name: CamLite's updater looks for camlite.exe in the zip;
+          # Tabula renames itself to tabula.exe on first start. Remove once nobody runs CamLite.
+          Copy-Item target/release/tabula.exe "$d/camlite.exe"
           Copy-Item settings.json, README.md, CHANGELOG.md, LICENSE, THIRD_PARTY.md $d
           Compress-Archive -Path $d -DestinationPath "dist/$name.zip" -Force
 
@@ -47,8 +50,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CamLite
-          path: dist/CamLite-${{ env.VERSION }}
+          name: Tabula
+          path: dist/Tabula-${{ env.VERSION }}
 
       # every push to main publishes a release with the ready-to-use zip
       - name: Publish release
@@ -58,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:VERSION-build.${{ github.run_number }}"
-          gh release create $tag "dist/CamLite-$env:VERSION.zip" `
-            --title "CamLite $env:VERSION (build ${{ github.run_number }})" `
+          gh release create $tag "dist/Tabula-$env:VERSION.zip" `
+            --title "Tabula $env:VERSION (build ${{ github.run_number }})" `
             --notes-file notes.md `
             --target ${{ github.sha }}

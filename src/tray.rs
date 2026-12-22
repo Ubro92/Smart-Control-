@@ -57,7 +57,7 @@ pub fn run(stop: Arc<AtomicBool>, tooltip: Arc<Mutex<String>>, open_settings: im
             TrayIconBuilder::new()
                 .with_menu(Box::new(menu))
                 .with_menu_on_left_click(false)
-                .with_tooltip("CamLite")
+                .with_tooltip("Tabula")
                 .with_icon(icon)
                 .build()
                 .map_err(|e| e.to_string())
@@ -65,7 +65,7 @@ pub fn run(stop: Arc<AtomicBool>, tooltip: Arc<Mutex<String>>, open_settings: im
     let tray = match built {
         Ok(t) => Some(t),
         Err(e) => {
-            warn!("cannot create the tray icon ({e}): CamLite keeps running without it");
+            warn!("cannot create the tray icon ({e}): Tabula keeps running without it");
             None
         }
     };
