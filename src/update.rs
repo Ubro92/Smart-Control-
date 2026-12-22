@@ -118,7 +118,7 @@ pub fn cleanup() {
 
 /// Download, verify and install `rel` over the running executable. The new version starts
 /// the next time CamLite is launched.
-pub fn install(rel: &Release) -> Result<()> {
+pub fn install(rel: &Release) -> Result<PathBuf> {
     let exe = std::env::current_exe()?;
     let dir = exe.with_file_name("update-tmp");
     let _ = std::fs::remove_dir_all(&dir);
@@ -149,7 +149,38 @@ pub fn install(rel: &Release) -> Result<()> {
         Ok(())
     })();
     let _ = std::fs::remove_dir_all(&dir);
-    result
+    result.map(|_| exe)
+}
+
+/// Start the freshly installed program and let the caller exit. `exe` is the path returned by
+/// `install` (the running process may already see itself under the `.old` name). The background
+/// process is asked to quit cleanly; the new one waits for it before starting.
+pub fn restart(exe: &Path) -> Result<()> {
+    crate::status::request_stop();
+    let mut cmd = Command::new(exe);
+    cmd.arg("--after-update").current_dir(exe.parent().unwrap_or(Path::new(".")));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    }
+    cmd.spawn().context("cannot start the new version")?;
+    Ok(())
+}
+
+/// First thing the new version does after an update: wait until the previous one has quit
+/// (its renamed file can then be deleted) and clear the stop request.
+pub fn finish_update() {
+    if let Ok(exe) = std::env::current_exe() {
+        let old = old_exe(&exe);
+        for _ in 0..60 {
+            if !old.exists() || std::fs::remove_file(&old).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    }
+    let _ = crate::status::take_stop_request();
 }
 
 #[cfg(test)]
@@ -176,6 +207,15 @@ mod tests {
         assert_eq!(r.sha256.as_deref(), Some("abcd"));
         assert!(parse_release(r#"{"message":"Not Found"}"#).is_err());
         assert!(parse_release(r#"{"tag_name":"v1.0.0","assets":[]}"#).is_err());
+    }
+
+    #[test]
+    fn stop_request_is_consumed_once() {
+        let _ = crate::status::take_stop_request();
+        assert!(!crate::status::take_stop_request());
+        crate::status::request_stop();
+        assert!(crate::status::take_stop_request());
+        assert!(!crate::status::take_stop_request());
     }
 
     #[test]

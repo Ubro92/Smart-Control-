@@ -27,7 +27,7 @@ USAGE:
   camlite gui [--config FILE]           open the settings window (curves, sensors, colours)
   camlite sensors                       list available temperature sensors and values
   camlite ramscan                       read-only survey of the RAM SMBus (Administrator prompt)
-  camlite update [--check]              download and install the newest release from GitHub
+  camlite update [--check|--no-restart]              download and install the newest release from GitHub
                                         (only camlite.exe is replaced; settings are kept)
   camlite status                        detect the Smart Device, show firmware, accessories, fan RPM
   camlite fan <1|2|3|all> <duty%>       set a fixed fan duty once
@@ -251,6 +251,11 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut last_duty: Vec<(u8, u8)> = Vec::new();
 
     while !stop.load(Ordering::SeqCst) {
+        if camlite::status::take_stop_request() {
+            info!("stop requested (update): quitting");
+            stop.store(true, Ordering::SeqCst);
+            break;
+        }
         // Settings edited (by the window or by hand): apply them live.
         let m = mtime(path);
         if m != cfg_mtime {
@@ -437,8 +442,13 @@ fn cmd_update(args: &[String]) -> Result<()> {
         return Ok(());
     }
     println!("downloading {} ...", rel.url);
-    camlite::update::install(&rel)?;
-    println!("updated: close CamLite (tray icon > Esci) and start it again to use the new version");
+    let exe = camlite::update::install(&rel)?;
+    if args.iter().any(|a| a == "--no-restart") {
+        println!("updated: restart CamLite to use the new version");
+    } else {
+        println!("updated: restarting");
+        camlite::update::restart(&exe)?;
+    }
     Ok(())
 }
 
@@ -546,9 +556,14 @@ fn cmd_import(args: &[String]) -> Result<()> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The release exe has no console: borrow the terminal's one for command-line commands.
-    let windowed = matches!(args.first().map(|s| s.as_str()), None | Some("run") | Some("gui"));
+    let windowed = matches!(args.first().map(|s| s.as_str()), None | Some("run") | Some("gui") | Some("--after-update"));
     if !windowed {
         camlite::console::attach_parent_console();
+    }
+    let mut args = args;
+    if args.first().map(|s| s.as_str()) == Some("--after-update") {
+        args.remove(0);
+        camlite::update::finish_update();
     }
     camlite::update::cleanup();
     let res = match args.first().map(|s| s.as_str()) {

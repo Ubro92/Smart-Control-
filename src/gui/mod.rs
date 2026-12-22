@@ -184,10 +184,14 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         if ui.button("Scarica e installa").clicked() {
-                            upd_set(UpdState::Busy("Download e installazione in corso…"));
-                            std::thread::spawn(move || match crate::update::install(&r) {
-                                Ok(()) => upd_set(UpdState::Done("Aggiornato. Chiudi CamLite dall'icona nella tray (Esci) e riaprilo per usare la nuova versione.".into())),
-                                Err(e) => upd_set(UpdState::Failed(format!("{e:#}"))),
+                            upd_set(UpdState::Busy("Download e installazione in corso, poi CamLite si riavvia da solo…"));
+                            std::thread::spawn(move || {
+                                let res = crate::update::install(&r).and_then(|exe| crate::update::restart(&exe));
+                                match res {
+                                    // the new version is starting: this window and the old process go away
+                                    Ok(()) => std::process::exit(0),
+                                    Err(e) => upd_set(UpdState::Failed(format!("{e:#}"))),
+                                }
                             });
                         }
                         if ui.button("Annulla").clicked() {

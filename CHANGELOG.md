@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- Updater: after installing, CamLite now quits the old process cleanly (motherboard fans go back to the BIOS), starts the new version by itself and deletes the previous camlite.exe. `camlite update --no-restart` keeps the old behaviour. (Takes effect from the update after this one: the version doing the update is the one that decides.)
+
 ## 0.10.0
 
 - New window layout, one page per device: Overview, Hub NZXT, Scheda madre, Memoria RAM and Impostazioni. Device pages have their own Ventole / Illuminazione tabs, so motherboard and RAM settings are no longer mixed in one tab. Each device's fan editor only shows that device's fans.
