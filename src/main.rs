@@ -226,6 +226,13 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
         warn!("no sensor provider available: fans will run at the failsafe duty ({failsafe}%)");
     }
     let mut poll = Duration::from_millis(cfg.poll_ms);
+    // `base` is what the settings file says; `effective` adds the Windows accent colour when
+    // the lights are set to follow it.
+    let mut base = cfg.clone();
+    let mut accent: Option<(u8, u8, u8)> = if base.follow_windows.enabled { tabula::accent::windows_accent() } else { None };
+    let mut accent_next = Instant::now() + Duration::from_secs(3);
+    let effective = |b: &Config, a: Option<(u8, u8, u8)>| -> Config { a.map_or_else(|| b.clone(), |rgb| b.with_accent(rgb)) };
+    let cfg = effective(&base, accent);
     let mut runner = Runner::new(cfg.clone(), Box::new(connect));
     if cfg.mobo_fans {
         if let Some(s) = hub.sio() {
@@ -261,7 +268,10 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
         if m != cfg_mtime {
             cfg_mtime = m;
             match Config::load(path) {
-                Ok(c) => {
+                Ok(loaded) => {
+                    base = loaded;
+                    accent = if base.follow_windows.enabled { tabula::accent::windows_accent() } else { None };
+                    let c = effective(&base, accent);
                     poll = Duration::from_millis(c.poll_ms);
                     board_cfg = c.board_led.clone();
                     ram_cfg = c.ram_led.clone();
@@ -276,6 +286,21 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                     runner.reload(c);
                 }
                 Err(e) => warn!("settings not reloaded, keeping the previous ones: {e:#}"),
+            }
+        }
+
+        if base.follow_windows.enabled && Instant::now() >= accent_next {
+            accent_next = Instant::now() + Duration::from_secs(3);
+            let now = tabula::accent::windows_accent();
+            if now.is_some() && now != accent {
+                accent = now;
+                if let Some((r, g, b)) = now {
+                    info!("Windows accent colour is now #{r:02X}{g:02X}{b:02X}: updating the lights");
+                }
+                let c = effective(&base, accent);
+                board_cfg = c.board_led.clone();
+                ram_cfg = c.ram_led.clone();
+                runner.reload(c);
             }
         }
 

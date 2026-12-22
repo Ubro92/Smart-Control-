@@ -150,10 +150,49 @@ impl App {
                 ui.colored_label(theme::OK, m);
             }
         });
+        self.follow_card(ui);
         if go {
             let st = self.sync.clone();
             let n = apply(&mut self.cfg, &st);
             self.sync.done = Some(format!("Applicato a {n} dispositivi"));
+            self.mark_dirty();
+        }
+    }
+}
+
+impl App {
+    /// "Segui il colore di Windows": the lights take the accent colour (and so follow the wallpaper).
+    fn follow_card(&mut self, ui: &mut egui::Ui) {
+        if self.accent_seen.is_none_or(|(t, _)| t.elapsed() > std::time::Duration::from_secs(3)) {
+            self.accent_seen = Some((std::time::Instant::now(), crate::accent::windows_accent()));
+        }
+        let now = self.accent_seen.and_then(|(_, c)| c);
+        let mut changed = false;
+        theme::card(ui, Some("Segui il colore di Windows"), |ui| {
+            let f = &mut self.cfg.follow_windows;
+            changed |= ui.checkbox(&mut f.enabled, "Le luci prendono il colore in risalto di Windows").changed();
+            ui.weak("Con «Colore in risalto: Automatico» in Impostazioni di Windows › Personalizzazione › Colori, cambiando lo sfondo cambiano anche le luci. Modalità ed effetti restano quelli scelti; cambia solo il colore.");
+            if f.enabled {
+                ui.horizontal_wrapped(|ui| {
+                    changed |= ui.checkbox(&mut f.hub, "Hub NZXT").changed();
+                    changed |= ui.checkbox(&mut f.board, "Scheda madre").changed();
+                    changed |= ui.checkbox(&mut f.ram, "Memoria RAM").changed();
+                });
+                match now {
+                    Some((r, g, b)) => {
+                        ui.horizontal(|ui| {
+                            ui.label("Colore attuale di Windows:");
+                            ui.add_enabled(false, egui::Button::new("      ").fill(egui::Color32::from_rgb(r, g, b)));
+                            ui.label(format!("#{r:02X}{g:02X}{b:02X}"));
+                        });
+                    }
+                    None => {
+                        ui.colored_label(theme::WARN, "Non riesco a leggere il colore di Windows.");
+                    }
+                }
+            }
+        });
+        if changed {
             self.mark_dirty();
         }
     }

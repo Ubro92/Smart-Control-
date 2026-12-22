@@ -322,9 +322,26 @@ impl Default for RamLedCfg {
     }
 }
 
+/// Let the lights follow the Windows accent colour (which can follow the wallpaper).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FollowCfg {
+    pub enabled: bool,
+    pub hub: bool,
+    pub board: bool,
+    pub ram: bool,
+}
+
+impl Default for FollowCfg {
+    fn default() -> Self {
+        FollowCfg { enabled: false, hub: true, board: true, ram: true }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
+    pub follow_windows: FollowCfg,
     pub ram_led: RamLedCfg,
     pub board_led: BoardLedCfg,
     /// Control loop period in milliseconds.
@@ -376,7 +393,7 @@ impl Default for Config {
             LedCfg::fixed(1, "FF5000", 1.0),
             LedCfg::fixed(2, "FF5000", 1.0),
         ];
-        let mut cfg = Config { poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, board_led: BoardLedCfg::default(), ram_led: RamLedCfg::default(), fans, lighting, profiles: Vec::new(), active_profile: String::new() };
+        let mut cfg = Config { follow_windows: FollowCfg::default(), poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, board_led: BoardLedCfg::default(), ram_led: RamLedCfg::default(), fans, lighting, profiles: Vec::new(), active_profile: String::new() };
         cfg.active_profile = crate::profiles::BALANCED.into();
         cfg.fans = crate::profiles::preset_fans(crate::profiles::BALANCED, &cfg.fans).unwrap_or_default();
         cfg
@@ -443,6 +460,39 @@ pub fn parse_hex_color(s: &str) -> Result<(u8, u8, u8)> {
 }
 
 impl Config {
+    /// Copy of the settings with the colours replaced by `rgb` on the devices that follow
+    /// Windows. Modes and brightness are kept; per-LED colour layouts are left alone.
+    pub fn with_accent(&self, rgb: (u8, u8, u8)) -> Config {
+        let mut c = self.clone();
+        let f = &self.follow_windows;
+        if !f.enabled {
+            return c;
+        }
+        let hex = format!("{:02X}{:02X}{:02X}", rgb.0, rgb.1, rgb.2);
+        if f.hub {
+            for l in c.lighting.iter_mut() {
+                if crate::device::nzxt_sdv2::is_per_led_mode(&l.mode) {
+                    continue;
+                }
+                if let Some(def) = crate::device::nzxt_sdv2::find_mode(&l.mode) {
+                    if def.max_colors >= 1 {
+                        l.colors = vec![hex.clone(); def.min_colors.max(1)];
+                    }
+                }
+            }
+        }
+        if f.board {
+            c.board_led.rgb_color = hex.clone();
+            c.board_led.argb_color = hex.clone();
+        }
+        if f.ram {
+            c.ram_led.color = hex;
+            c.ram_led.module_colors.clear();
+            c.ram_led.module_leds.clear();
+        }
+        c
+    }
+
     pub fn load(path: &Path) -> Result<Config> {
         let text = std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
         let mut cfg: Config = serde_json::from_str(&text).with_context(|| format!("invalid JSON in {}", path.display()))?;
@@ -515,6 +565,21 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn follow_windows_replaces_only_colours() {
+        let mut c = Config::default();
+        assert_eq!(c.with_accent((1, 2, 3)), c, "off by default");
+        c.follow_windows.enabled = true;
+        c.board_led.mode = "rainbow".into();
+        let a = c.with_accent((0, 128, 255));
+        assert_eq!(a.lighting[0].colors, vec!["0080FF".to_string()]);
+        assert_eq!(a.board_led.argb_color, "0080FF");
+        assert_eq!(a.board_led.mode, "rainbow");
+        assert_eq!(a.ram_led.color, "0080FF");
+        c.follow_windows.board = false;
+        assert_ne!(c.with_accent((0, 128, 255)).board_led.argb_color, "0080FF");
+    }
+
     use super::*;
 
     fn readings() -> HashMap<String, f32> {

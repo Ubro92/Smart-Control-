@@ -83,6 +83,7 @@ struct App {
     page: Page,
     sub: Sub,
     sync: sync::SyncState,
+    accent_seen: Option<(Instant, Option<(u8, u8, u8)>)>,
     selected_fan: usize,
     dirty_since: Option<Instant>,
     save_msg: Result<String, String>,
@@ -110,6 +111,7 @@ impl App {
             page: Page::Overview,
             sub: Sub::Fans,
             sync: sync::SyncState::default(),
+            accent_seen: None,
             selected_fan: 0,
             dirty_since: None,
             save_msg: Ok("Impostazioni caricate".into()),
@@ -324,23 +326,33 @@ impl eframe::App for App {
         self.live = status::read_status();
         let narrow = ui.available_width() < 760.0;
 
+        let dots = [
+            self.live.as_ref().is_some_and(|l| l.connected),
+            self.cfg.mobo_fans || self.cfg.board_led.enabled,
+            self.cfg.ram_led.enabled,
+        ];
+        let version = crate::update::CURRENT;
         let nav = |ui: &mut egui::Ui, page: &mut Page| {
-            let mut entry = |ui: &mut egui::Ui, p: Page, label: &str| {
-                if theme::nav_item(ui, *page == p, label).clicked() {
+            let mut entry = |ui: &mut egui::Ui, p: Page, label: &str, dot: Option<bool>| {
+                if theme::nav_item(ui, *page == p, label, dot).clicked() {
                     *page = p;
                 }
             };
-            entry(ui, Page::Overview, "Panoramica");
-            ui.add_space(10.0);
-            ui.weak("DISPOSITIVI");
-            entry(ui, Page::Hub, "Hub NZXT");
-            entry(ui, Page::Board, "Scheda madre");
-            entry(ui, Page::Ram, "Memoria RAM");
-            ui.add_space(10.0);
-            ui.weak("STRUMENTI");
-            entry(ui, Page::Sync, "Sincronizza luci");
-            ui.add_space(10.0);
-            entry(ui, Page::Settings, "Impostazioni");
+            ui.spacing_mut().item_spacing.y = 3.0;
+            entry(ui, Page::Overview, "Panoramica", None);
+            theme::nav_group(ui, "Dispositivi");
+            entry(ui, Page::Hub, "Hub NZXT", Some(dots[0]));
+            entry(ui, Page::Board, "Scheda madre", Some(dots[1]));
+            entry(ui, Page::Ram, "Memoria RAM", Some(dots[2]));
+            theme::nav_add(ui, "+ Aggiungi dispositivo", "In arrivo: altri dispositivi, come il mouse");
+            theme::nav_group(ui, "Strumenti");
+            entry(ui, Page::Sync, "Sincronizza luci", None);
+        };
+        let footer = |ui: &mut egui::Ui, page: &mut Page| {
+            ui.label(egui::RichText::new(format!("Versione {version}")).size(11.5).color(egui::Color32::from_gray(110)));
+            if theme::nav_item(ui, *page == Page::Settings, "Impostazioni", None).clicked() {
+                *page = Page::Settings;
+            }
         };
 
         if narrow {
@@ -348,15 +360,20 @@ impl eframe::App for App {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("Tabula").strong().color(theme::ACCENT).size(18.0));
                     nav(ui, &mut self.page);
+                    footer(ui, &mut self.page);
                 });
             });
         } else {
-            egui::Panel::left("nav").exact_size(190.0).resizable(false).show(ui, |ui| {
+            egui::Panel::left("nav").exact_size(210.0).resizable(false).show(ui, |ui| {
+                ui.add_space(10.0);
+                ui.label(egui::RichText::new("Tabula").strong().color(theme::ACCENT).size(28.0));
+                ui.label(egui::RichText::new("Ventole e luci del PC").size(12.5).color(egui::Color32::from_gray(120)));
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new("Tabula").strong().color(theme::ACCENT).size(26.0));
-                ui.weak("Ventole e luci del PC");
-                ui.add_space(14.0);
                 ui.vertical(|ui| nav(ui, &mut self.page));
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                    ui.add_space(6.0);
+                    footer(ui, &mut self.page);
+                });
             });
         }
         egui::Panel::top("profilebar").show(ui, |ui| {

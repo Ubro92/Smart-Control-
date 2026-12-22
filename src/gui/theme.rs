@@ -164,18 +164,41 @@ pub fn effect_grid<'a>(ui: &mut egui::Ui, current: &str, options: &[(&'a str, &s
     picked
 }
 
-/// Full-width entry of the left navigation, with an accent bar when selected.
-pub fn nav_item(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::click());
+/// Full-width entry of the left navigation, with an accent bar when selected and, for
+/// devices, a status dot (`Some(true)` = connected / managed).
+pub fn nav_item(ui: &mut egui::Ui, selected: bool, label: &str, dot: Option<bool>) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::click());
     let p = ui.painter();
     if selected {
-        p.rect_filled(rect, CornerRadius::same(8), Color32::from_rgb(40, 44, 54));
-        p.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 7.0), egui::vec2(3.0, 20.0)), CornerRadius::same(2), ACCENT);
+        p.rect_filled(rect, CornerRadius::same(9), Color32::from_rgb(38, 42, 52));
+        p.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 8.0), egui::vec2(3.0, 20.0)), CornerRadius::same(2), ACCENT);
     } else if resp.hovered() {
-        p.rect_filled(rect, CornerRadius::same(8), Color32::from_rgb(30, 33, 40));
+        p.rect_filled(rect, CornerRadius::same(9), Color32::from_rgb(28, 31, 38));
     }
-    let col = if selected { Color32::WHITE } else { Color32::from_gray(190) };
-    let font = FontId::proportional(15.0);
-    p.text(rect.left_center() + egui::vec2(14.0, 0.0), egui::Align2::LEFT_CENTER, label, font, col);
+    let col = if selected { Color32::WHITE } else { Color32::from_gray(185) };
+    let mut x = 16.0;
+    if let Some(on) = dot {
+        p.circle_filled(rect.left_center() + egui::vec2(20.0, 0.0), 4.0, if on { OK } else { Color32::from_gray(90) });
+        x = 36.0;
+    }
+    p.text(rect.left_center() + egui::vec2(x, 0.0), egui::Align2::LEFT_CENTER, label, FontId::proportional(15.0), col);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Small muted heading above a group of navigation entries.
+pub fn nav_group(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(14.0);
+    ui.label(egui::RichText::new(text.to_uppercase()).size(11.0).color(Color32::from_gray(120)));
+    ui.add_space(2.0);
+}
+
+/// Dashed placeholder entry ("+ Aggiungi dispositivo").
+pub fn nav_add(ui: &mut egui::Ui, text: &str, hint: &str) {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::hover());
+    let r = rect.shrink(1.0);
+    let st = Stroke::new(1.0, Color32::from_gray(75));
+    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+    ui.painter().extend(egui::Shape::dashed_line(&pts, st, 4.0, 3.0));
+    ui.painter().text(rect.left_center() + egui::vec2(14.0, 0.0), egui::Align2::LEFT_CENTER, text, FontId::proportional(14.0), Color32::from_gray(130));
+    resp.on_hover_text(hint);
 }

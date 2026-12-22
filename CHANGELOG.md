@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.0
+- New: **Segui il colore di Windows** (Sincronizza luci). The lights take the Windows accent colour, so changing the wallpaper changes the lights too.
+- Polled every 3 s; effects and brightness are kept, only colours change. Per-device checkboxes (hub, motherboard, RAM).
+- Needs Windows Settings > Personalization > Colors > "Accent color: Automatic" to follow the wallpaper.
+
+## 0.13.1
+
+- Navigation polish, closer to the mock-up: status dot on every device (green = connected / managed by Tabula), small group headings, dashed "+ Aggiungi dispositivo" placeholder for future devices (mouse...), Impostazioni and the version pinned at the bottom.
+
 ## 0.13.0
 
 - New look: left navigation with an accent bar, a profile selector always visible at the top right, and effect tiles with small painted pictures (fixed, breathing, pulse, colour cycle, rainbow, chase, off) on the hub, motherboard, RAM and sync pages instead of drop-down lists. The hub still offers every effect in "Tutti gli effetti".
