@@ -231,7 +231,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut base = cfg.clone();
     let mut accent: Option<(u8, u8, u8)> = if base.follow_windows.enabled { tabula::accent::windows_accent() } else { None };
     let mut accent_next = Instant::now() + Duration::from_secs(3);
-    let effective = |b: &Config, a: Option<(u8, u8, u8)>| -> Config { a.map_or_else(|| b.clone(), |rgb| b.with_accent(rgb)) };
+    let effective = |b: &Config, a: Option<(u8, u8, u8)>| -> Config { a.map_or_else(|| b.clone(), |rgb| b.with_accent(rgb)).calibrated(tabula::status::gui_open()) };
     let cfg = effective(&base, accent);
     let mut runner = Runner::new(cfg.clone(), Box::new(connect));
     if cfg.mobo_fans {
@@ -361,7 +361,11 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             status::write_status(&StatusFile {
                 connected: report.connected,
                 accessories: ACCESSORIES.lock().map(|a| a.clone()).unwrap_or_default(),
-                sensors: readings.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+                sensors: readings
+                    .iter()
+                    .map(|(k, v)| (k.clone(), *v))
+                    .chain(report.nzxt_rpm.iter().enumerate().map(|(i, r)| (format!("fan.nzxt.{}.rpm", i + 1), *r as f32)))
+                    .collect(),
                 fans: report
                     .outcomes
                     .iter()

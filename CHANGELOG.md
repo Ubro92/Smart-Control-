@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+- New look following the new mock-up: darker palette, page title in the top bar, underlined tabs, new Overview (temperature/fan cards, device list with status, quick profile), on/off switches.
+- New: **Calibra colori**. Per-device red/green/blue gain (hub channel 1 and 2, board LEDs, ARGB strip, RAM module 1 and 2) so the same colour looks the same on different controllers. Applied to every colour sent, including effects and the Windows accent colour. A test colour can be shown on all devices while tuning.
+- Hub fan speeds (rpm) are now read from the controller and shown in the Overview.
+- Hub lighting: per-channel header with name and brightness, "Colori per singolo LED" is a switch.
+- Brightness sliders show percentages.
+
 ## 0.14.1
 - Overview redesigned: temperature tiles, device list with status dots, fan bars.
 - Removed the non-functional "+ Aggiungi dispositivo" placeholder from the menu.

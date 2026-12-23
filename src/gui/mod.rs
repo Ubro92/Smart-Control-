@@ -4,6 +4,7 @@
 
 mod curve_editor;
 mod board;
+mod calibra;
 mod overview;
 mod sync;
 mod fans;
@@ -46,6 +47,7 @@ enum Page {
     Board,
     Ram,
     Sync,
+    Calibra,
     Settings,
 }
 
@@ -140,6 +142,7 @@ impl App {
             }
             Ok("settings") => app.page = Page::Settings,
             Ok("sync") => app.page = Page::Sync,
+            Ok("calibra") => app.page = Page::Calibra,
             _ => {}
         }
         if std::env::var("CAMLITE_GUI_SUB").as_deref() == Ok("lights") {
@@ -256,21 +259,26 @@ impl App {
         }
     }
 
-    /// Title and tab strip of a device page; returns the tabs that exist for it.
-    fn device_header(&mut self, ui: &mut egui::Ui, title: &str, subtitle: &str, tabs: &[(Sub, &str)]) {
-        ui.label(egui::RichText::new(title).strong().size(22.0));
-        ui.weak(subtitle);
+    /// Tab strip of a device page (the title is in the top bar).
+    fn device_header(&mut self, ui: &mut egui::Ui, _title: &str, _subtitle: &str, tabs: &[(Sub, &str)]) {
         if !tabs.iter().any(|(s, _)| *s == self.sub) {
             self.sub = tabs[0].0;
         }
-        ui.horizontal(|ui| {
-            for (s, label) in tabs {
-                if theme::chip(ui, self.sub == *s, *label).clicked() {
-                    self.sub = *s;
-                }
-            }
-        });
-        ui.add_space(4.0);
+        let mut sub = self.sub;
+        theme::tabs(ui, &mut sub, tabs);
+        self.sub = sub;
+    }
+
+    fn page_title(&self) -> &'static str {
+        match self.page {
+            Page::Overview => "Panoramica",
+            Page::Hub => "Hub NZXT Smart Device V2",
+            Page::Board => "ASUS TUF GAMING B650-PLUS WIFI",
+            Page::Ram => "Memoria RAM",
+            Page::Sync => "Sincronizza luci",
+            Page::Calibra => "Calibra colori",
+            Page::Settings => "Impostazioni",
+        }
     }
 
     fn page_ui(&mut self, ui: &mut egui::Ui) {
@@ -299,6 +307,7 @@ impl App {
                 self.ram_lights(ui);
             }
             Page::Sync => self.sync_page(ui),
+            Page::Calibra => self.calibra_page(ui),
             Page::Settings => self.general_tab(ui),
         }
     }
@@ -346,6 +355,7 @@ impl eframe::App for App {
             entry(ui, Page::Ram, "Memoria RAM", Some(dots[2]));
             theme::nav_group(ui, "Strumenti");
             entry(ui, Page::Sync, "Sincronizza luci", None);
+            entry(ui, Page::Calibra, "Calibra colori", None);
         };
         let footer = |ui: &mut egui::Ui, page: &mut Page| {
             ui.label(egui::RichText::new(format!("Versione {version}")).size(11.5).color(egui::Color32::from_gray(110)));
@@ -355,7 +365,7 @@ impl eframe::App for App {
         };
 
         if narrow {
-            egui::Panel::top("nav").show(ui, |ui| {
+            egui::Panel::top("nav").frame(egui::Frame::new().fill(theme::NAV).inner_margin(egui::Margin::same(8))).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("Tabula").strong().color(theme::ACCENT).size(18.0));
                     nav(ui, &mut self.page);
@@ -363,7 +373,7 @@ impl eframe::App for App {
                 });
             });
         } else {
-            egui::Panel::left("nav").exact_size(210.0).resizable(false).show(ui, |ui| {
+            egui::Panel::left("nav").exact_size(220.0).resizable(false).frame(egui::Frame::new().fill(theme::NAV).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
                 ui.add_space(10.0);
                 ui.label(egui::RichText::new("Tabula").strong().color(theme::ACCENT).size(28.0));
                 ui.label(egui::RichText::new("Ventole e luci del PC").size(12.5).color(egui::Color32::from_gray(120)));
@@ -375,8 +385,10 @@ impl eframe::App for App {
                 });
             });
         }
-        egui::Panel::top("profilebar").show(ui, |ui| {
+        egui::Panel::top("profilebar").exact_size(46.0).show(ui, |ui| {
             ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(self.page_title()).strong().size(18.0));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let active = self.cfg.active_profile.clone();
                     let mut pick = None;
@@ -413,6 +425,10 @@ impl eframe::App for App {
             });
         });
 
+        if self.page != Page::Calibra && self.cfg.calibration.test.is_some() {
+            self.cfg.calibration.test = None;
+            self.mark_dirty();
+        }
         self.maybe_save();
         ctx.request_repaint_after(Duration::from_millis(if self.dirty_since.is_some() { 100 } else { 500 }));
     }
@@ -422,6 +438,7 @@ impl eframe::App for App {
         for l in self.cfg.lighting.iter_mut() {
             l.test_led = None;
         }
+        self.cfg.calibration.test = None;
         self.dirty_since = Some(Instant::now() - SAVE_DELAY);
         self.maybe_save();
         status::clear_gui_flag();

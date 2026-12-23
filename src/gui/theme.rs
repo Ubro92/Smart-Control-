@@ -2,13 +2,17 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, Stroke, TextStyle};
 
-pub const ACCENT: Color32 = Color32::from_rgb(255, 80, 0);
+pub const ACCENT: Color32 = Color32::from_rgb(255, 106, 26);
 pub const OK: Color32 = Color32::from_rgb(80, 200, 120);
 pub const WARN: Color32 = Color32::from_rgb(240, 190, 60);
 pub const BAD: Color32 = Color32::from_rgb(235, 100, 100);
-const BG: Color32 = Color32::from_rgb(18, 20, 24);
-const CARD: Color32 = Color32::from_rgb(28, 31, 38);
-const CARD_EDGE: Color32 = Color32::from_rgb(44, 48, 58);
+pub const BG: Color32 = Color32::from_rgb(15, 16, 19);
+pub const NAV: Color32 = Color32::from_rgb(21, 22, 26);
+const CARD: Color32 = Color32::from_rgb(22, 23, 28);
+const CARD_EDGE: Color32 = Color32::from_rgb(36, 38, 45);
+const FILL: Color32 = Color32::from_rgb(35, 37, 44);
+const FILL_HOVER: Color32 = Color32::from_rgb(51, 54, 63);
+pub const MUTED: Color32 = Color32::from_rgb(154, 158, 170);
 
 pub fn apply(ctx: &egui::Context) {
     ctx.set_visuals(egui::Visuals::dark());
@@ -29,7 +33,7 @@ pub fn apply(ctx: &egui::Context) {
         let v = &mut style.visuals;
         v.panel_fill = BG;
         v.window_fill = CARD;
-        v.extreme_bg_color = Color32::from_rgb(12, 13, 16);
+        v.extreme_bg_color = Color32::from_rgb(12, 13, 15);
         v.selection.bg_fill = ACCENT;
         v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
         v.hyperlink_color = ACCENT;
@@ -37,10 +41,10 @@ pub fn apply(ctx: &egui::Context) {
         for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
             w.corner_radius = r;
         }
-        v.widgets.inactive.bg_fill = Color32::from_rgb(40, 44, 54);
-        v.widgets.inactive.weak_bg_fill = Color32::from_rgb(40, 44, 54);
-        v.widgets.hovered.bg_fill = Color32::from_rgb(58, 63, 76);
-        v.widgets.hovered.weak_bg_fill = Color32::from_rgb(58, 63, 76);
+        v.widgets.inactive.bg_fill = FILL;
+        v.widgets.inactive.weak_bg_fill = FILL;
+        v.widgets.hovered.bg_fill = FILL_HOVER;
+        v.widgets.hovered.weak_bg_fill = FILL_HOVER;
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, CARD_EDGE);
     });
 }
@@ -141,7 +145,7 @@ pub fn effect_tile(ui: &mut egui::Ui, selected: bool, label: &str, glyph: Glyph)
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(92.0, 76.0), egui::Sense::click());
     let hovered = resp.hovered();
     let p = ui.painter();
-    let fill = if selected { Color32::from_rgb(44, 30, 22) } else if hovered { Color32::from_rgb(40, 44, 54) } else { CARD };
+    let fill = if selected { Color32::from_rgb(28, 23, 19) } else if hovered { FILL } else { CARD };
     p.rect_filled(rect, CornerRadius::same(10), fill);
     p.rect_stroke(rect, CornerRadius::same(10), Stroke::new(1.0, if selected { ACCENT } else { CARD_EDGE }), egui::StrokeKind::Inside);
     let col = if selected { Color32::WHITE } else { Color32::from_gray(190) };
@@ -170,10 +174,10 @@ pub fn nav_item(ui: &mut egui::Ui, selected: bool, label: &str, dot: Option<bool
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::click());
     let p = ui.painter();
     if selected {
-        p.rect_filled(rect, CornerRadius::same(9), Color32::from_rgb(38, 42, 52));
+        p.rect_filled(rect, CornerRadius::same(9), FILL);
         p.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 8.0), egui::vec2(3.0, 20.0)), CornerRadius::same(2), ACCENT);
     } else if resp.hovered() {
-        p.rect_filled(rect, CornerRadius::same(9), Color32::from_rgb(28, 31, 38));
+        p.rect_filled(rect, CornerRadius::same(9), Color32::from_rgb(28, 30, 36));
     }
     let col = if selected { Color32::WHITE } else { Color32::from_gray(185) };
     let mut x = 16.0;
@@ -190,4 +194,62 @@ pub fn nav_group(ui: &mut egui::Ui, text: &str) {
     ui.add_space(14.0);
     ui.label(egui::RichText::new(text.to_uppercase()).size(11.0).color(Color32::from_gray(120)));
     ui.add_space(2.0);
+}
+
+
+/// On/off switch.
+pub fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
+    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(38.0, 22.0), egui::Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let t = ui.ctx().animate_bool(resp.id, *on);
+    let mix = |a: Color32, b: Color32| Color32::from_rgb((a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8, (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8, (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8);
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(11), mix(FILL_HOVER, ACCENT));
+    let x = rect.left() + 11.0 + (rect.width() - 22.0) * t;
+    p.circle_filled(egui::pos2(x, rect.center().y), 8.0, mix(MUTED, Color32::WHITE));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Thin progress bar with the accent colour.
+pub fn bar(ui: &mut egui::Ui, frac: f32, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 6.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(3), Color32::from_rgb(42, 44, 52));
+    if frac > 0.0 {
+        let mut r = rect;
+        r.set_width((rect.width() * frac.clamp(0.0, 1.0)).max(6.0));
+        p.rect_filled(r, CornerRadius::same(3), ACCENT);
+    }
+}
+
+/// Underlined tab strip; returns true when the selection changed.
+pub fn tabs<T: PartialEq + Copy>(ui: &mut egui::Ui, current: &mut T, items: &[(T, &str)]) -> bool {
+    let mut changed = false;
+    let start = ui.cursor().min;
+    let width = ui.available_width();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (v, label) in items {
+            let sel = *current == *v;
+            let col = if sel { Color32::WHITE } else { MUTED };
+            let font = FontId::proportional(15.0);
+            let galley = ui.painter().layout_no_wrap((*label).to_string(), font, col);
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(galley.size().x + 32.0, 38.0), egui::Sense::click());
+            ui.painter().galley(egui::pos2(rect.left() + 16.0, rect.center().y - galley.size().y / 2.0), galley, col);
+            if sel {
+                ui.painter().rect_filled(egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - 2.0), egui::vec2(rect.width(), 2.0)), CornerRadius::ZERO, ACCENT);
+            }
+            if resp.clicked() && !sel {
+                *current = *v;
+                changed = true;
+            }
+            resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        }
+    });
+    ui.painter().line_segment([egui::pos2(start.x, start.y + 38.0), egui::pos2(start.x + width, start.y + 38.0)], Stroke::new(1.0, CARD_EDGE));
+    ui.add_space(6.0);
+    changed
 }

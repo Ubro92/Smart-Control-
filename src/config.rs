@@ -322,6 +322,43 @@ impl Default for RamLedCfg {
     }
 }
 
+/// Per-device colour correction: LEDs of different controllers render the same colour a bit
+/// differently, so every device gets a gain (percent, 20..=100) for red, green and blue.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CalCfg {
+    /// Keys: hub1, hub2, board, argb, ram1, ram2. Missing = 100/100/100.
+    pub gains: std::collections::BTreeMap<String, [u8; 3]>,
+    /// Test colour shown on every device while the calibration page is open.
+    pub test: Option<[u8; 3]>,
+}
+
+impl CalCfg {
+    pub fn gain(&self, key: &str) -> [u8; 3] {
+        self.gains.get(key).copied().unwrap_or([100; 3])
+    }
+}
+
+fn hex_to_rgb(h: &str) -> Option<[u8; 3]> {
+    let h = h.trim().trim_start_matches('#');
+    if h.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+}
+
+/// Scale a "RRGGBB" colour by a gain; anything that is not a colour is returned unchanged.
+pub fn scale_hex(h: &str, g: [u8; 3]) -> String {
+    match hex_to_rgb(h) {
+        Some(c) if g != [100; 3] => {
+            let f = |v: u8, p: u8| ((v as u32 * p.min(100) as u32 + 50) / 100) as u8;
+            format!("{:02X}{:02X}{:02X}", f(c[0], g[0]), f(c[1], g[1]), f(c[2], g[2]))
+        }
+        _ => h.to_string(),
+    }
+}
+
 /// Let the lights follow the Windows accent colour (which can follow the wallpaper).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -342,6 +379,7 @@ impl Default for FollowCfg {
 #[serde(default)]
 pub struct Config {
     pub follow_windows: FollowCfg,
+    pub calibration: CalCfg,
     pub ram_led: RamLedCfg,
     pub board_led: BoardLedCfg,
     /// Control loop period in milliseconds.
@@ -393,7 +431,7 @@ impl Default for Config {
             LedCfg::fixed(1, "FF5000", 1.0),
             LedCfg::fixed(2, "FF5000", 1.0),
         ];
-        let mut cfg = Config { follow_windows: FollowCfg::default(), poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, board_led: BoardLedCfg::default(), ram_led: RamLedCfg::default(), fans, lighting, profiles: Vec::new(), active_profile: String::new() };
+        let mut cfg = Config { follow_windows: FollowCfg::default(), calibration: CalCfg::default(), poll_ms: 1000, failsafe_duty: 60.0, keepalive_s: 10.0, pawnio_module: None, mobo_fans: false, board_led: BoardLedCfg::default(), ram_led: RamLedCfg::default(), fans, lighting, profiles: Vec::new(), active_profile: String::new() };
         cfg.active_profile = crate::profiles::BALANCED.into();
         cfg.fans = crate::profiles::preset_fans(crate::profiles::BALANCED, &cfg.fans).unwrap_or_default();
         cfg
@@ -493,6 +531,62 @@ impl Config {
         c
     }
 
+    /// The configuration as it must be sent to the hardware: the calibration test colour (only
+    /// while `allow_test`, i.e. the window is open) and the per-device colour gains applied.
+    pub fn calibrated(&self, allow_test: bool) -> Config {
+        let mut c = self.clone();
+        let cal = &self.calibration;
+        if allow_test {
+            if let Some(t) = cal.test {
+                let hex = format!("{:02X}{:02X}{:02X}", t[0], t[1], t[2]);
+                for l in c.lighting.iter_mut() {
+                    l.mode = "fixed".into();
+                    l.colors = vec![hex.clone()];
+                    l.segments.clear();
+                    l.brightness = 1.0;
+                }
+                c.board_led.mode = "static".into();
+                c.board_led.off = false;
+                c.board_led.rgb_color = hex.clone();
+                c.board_led.argb_color = hex.clone();
+                c.ram_led.mode = "static".into();
+                c.ram_led.off = false;
+                c.ram_led.color = hex;
+                c.ram_led.module_colors.clear();
+                c.ram_led.module_leds.clear();
+            }
+        }
+        if cal.gains.is_empty() {
+            return c;
+        }
+        for l in c.lighting.iter_mut() {
+            let g = cal.gain(&format!("hub{}", l.channel));
+            for col in l.colors.iter_mut() {
+                *col = scale_hex(col, g);
+            }
+            for seg in l.segments.iter_mut() {
+                for col in seg.colors.iter_mut() {
+                    *col = scale_hex(col, g);
+                }
+            }
+        }
+        c.board_led.rgb_color = scale_hex(&c.board_led.rgb_color, cal.gain("board"));
+        c.board_led.argb_color = scale_hex(&c.board_led.argb_color, cal.gain("argb"));
+        let n = c.ram_led.module_colors.len().max(c.ram_led.module_leds.len()).max(2);
+        let base = c.ram_led.color.clone();
+        c.ram_led.module_colors.resize(n, String::new());
+        for (i, col) in c.ram_led.module_colors.iter_mut().enumerate() {
+            let src = if col.is_empty() { base.clone() } else { col.clone() };
+            *col = scale_hex(&src, cal.gain(&format!("ram{}", i + 1)));
+        }
+        for (i, leds) in c.ram_led.module_leds.iter_mut().enumerate() {
+            for col in leds.iter_mut().filter(|c| !c.is_empty()) {
+                *col = scale_hex(col, cal.gain(&format!("ram{}", i + 1)));
+            }
+        }
+        c
+    }
+
     pub fn load(path: &Path) -> Result<Config> {
         let text = std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
         let mut cfg: Config = serde_json::from_str(&text).with_context(|| format!("invalid JSON in {}", path.display()))?;
@@ -565,6 +659,30 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn calibration_scales_per_device_and_test_colour_overrides() {
+        let mut c = Config::default();
+        c.lighting[0].mode = "fixed".into();
+        c.lighting[0].colors = vec!["FF0000".into()];
+        c.board_led.rgb_color = "FF8000".into();
+        c.calibration.gains.insert("hub1".into(), [100, 50, 100]);
+        c.calibration.gains.insert("board".into(), [50, 100, 100]);
+        c.calibration.gains.insert("ram2".into(), [100, 100, 50]);
+        c.ram_led.color = "0000FF".into();
+        let k = c.calibrated(false);
+        assert_eq!(k.lighting[0].colors, vec!["FF0000".to_string()]);
+        assert_eq!(k.board_led.rgb_color, "808000");
+        assert_eq!(k.ram_led.module_colors, vec!["0000FF".to_string(), "000080".to_string()]);
+        // the saved settings are untouched
+        assert_eq!(c.board_led.rgb_color, "FF8000");
+        // the test colour is shown only while the window is open
+        c.calibration.test = Some([0, 255, 0]);
+        assert_eq!(c.calibrated(false).lighting[0].colors, vec!["FF0000".to_string()]);
+        let t = c.calibrated(true);
+        assert_eq!(t.lighting[0].colors, vec!["008000".to_string()]); // test colour is calibrated too
+        assert_eq!(t.board_led.rgb_color, "00FF00".to_string());
+    }
+
     #[test]
     fn follow_windows_replaces_only_colours() {
         let mut c = Config::default();

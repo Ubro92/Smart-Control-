@@ -56,34 +56,54 @@ impl App {
                 changed |= leds::sync_segments(&mut self.cfg.lighting[idx], &accessories);
             }
             let channel = self.cfg.lighting[idx].channel;
-            let title = format!("Canale LED {channel}");
-            theme::card(ui, Some(&title), |ui| {
+            let names: Vec<&str> = accessories.iter().filter(|(c, _)| *c == channel).map(|(_, n)| n.as_str()).collect();
+            let title = if names.is_empty() {
+                format!("Canale LED {channel}")
+            } else if names.iter().all(|n| is_fan(n)) {
+                "Ventole".to_string() + &if names.len() > 1 { format!(" ({})", names.len()) } else { String::new() }
+            } else {
+                names[0].to_string()
+            };
+            let subtitle = format!("Canale {channel} · {} dispositivi", names.len());
+            theme::card(ui, None, |ui| {
                 let per_led = is_per_led_mode(&self.cfg.lighting[idx].mode);
-                ui.horizontal_wrapped(|ui| {
-                    if theme::chip(ui, !per_led, "Effetto unico").clicked() && per_led {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new(&title).strong().size(16.0));
+                        ui.label(egui::RichText::new(&subtitle).size(13.0).color(theme::MUTED));
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let led = &mut self.cfg.lighting[idx];
+                        let mut pct = led.brightness * 100.0;
+                        ui.spacing_mut().slider_width = 130.0;
+                        if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).show_value(false).trailing_fill(true)).changed() {
+                            led.brightness = (pct / 100.0).clamp(0.0, 1.0);
+                            changed = true;
+                        }
+                        ui.label(egui::RichText::new("Luminosità").size(12.0).color(theme::MUTED));
+                    });
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let mut on = per_led;
+                    if theme::toggle(ui, &mut on).changed() {
                         let l = &mut self.cfg.lighting[idx];
-                        l.mode = "fixed".into();
-                        l.test_led = None;
-                        self.calibrating = None;
+                        if on {
+                            l.mode = "super-fixed".into();
+                            leds::sync_segments(l, &accessories);
+                        } else {
+                            l.mode = "fixed".into();
+                            l.test_led = None;
+                            self.calibrating = None;
+                        }
                         changed = true;
                     }
-                    if theme::chip(ui, per_led, "Colore per ventola / LED").clicked() && !per_led {
-                        let l = &mut self.cfg.lighting[idx];
-                        l.mode = "super-fixed".into();
-                        leds::sync_segments(l, &accessories);
-                        changed = true;
-                    }
+                    ui.label("Colori per singolo LED");
                 });
                 if per_led {
                     changed |= self.per_led_card(ui, idx, have_live);
                 } else {
                     changed |= self.effect_card(ui, idx);
-                }
-                let led = &mut self.cfg.lighting[idx];
-                let mut pct = led.brightness * 100.0;
-                if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").text("Luminosità")).changed() {
-                    led.brightness = (pct / 100.0).clamp(0.0, 1.0);
-                    changed = true;
                 }
             });
         }

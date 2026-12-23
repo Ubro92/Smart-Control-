@@ -27,12 +27,16 @@ pub struct Runner<T: HidTransport> {
     /// Times (virtual clock) at which the lighting is sent again after a connect: the
     /// controller can still be initialising right after it appears and drop the first writes.
     lighting_resend: Vec<f64>,
+    /// Last fan speeds reported by the hub (channels 1-3) and when they were last polled.
+    nzxt_rpm: [u16; 3],
+    last_rpm_poll: f64,
 }
 
 /// Seconds after a (re)connect at which the lighting is re-sent.
 const LIGHTING_SETTLE_S: [f64; 2] = [3.0, 10.0];
 
 pub struct StepReport {
+    pub nzxt_rpm: [u16; 3],
     pub outcomes: Vec<FanOutcome>,
     pub connected: bool,
 }
@@ -85,7 +89,7 @@ impl<T: HidTransport> Runner<T> {
     pub fn new(cfg: Config, connect: Connector<T>) -> Self {
         let engine = Engine::new(&cfg);
         let mobo_engine = Engine::for_kind(&cfg, FanKind::Mobo);
-        Runner { cfg, engine, mobo_engine, mobo: None, connect, dev: None, last_connect_try: None, last_send: f64::MIN / 2.0, last_t: None, lighting_resend: vec![] }
+        Runner { cfg, engine, mobo_engine, mobo: None, connect, dev: None, last_connect_try: None, last_send: f64::MIN / 2.0, last_t: None, lighting_resend: vec![], nzxt_rpm: [0; 3], last_rpm_poll: f64::MIN / 2.0 }
     }
 
     /// Apply edited settings without restarting: lighting is re-sent, curves take effect
@@ -207,6 +211,16 @@ impl<T: HidTransport> Runner<T> {
                 self.last_send = t;
             }
         }
+        if t - self.last_rpm_poll >= 2.0 {
+            self.last_rpm_poll = t;
+            if let Some(d) = self.dev.as_mut() {
+                if let Ok(Some(st)) = d.read_status(0) {
+                    for (i, f) in st.fans.iter().take(3).enumerate() {
+                        self.nzxt_rpm[i] = f.rpm;
+                    }
+                }
+            }
+        }
         let mut outcomes = outcomes;
         if let Some(m) = self.mobo.as_mut() {
             let mo = self.mobo_engine.tick(readings, dt as f32);
@@ -221,7 +235,7 @@ impl<T: HidTransport> Runner<T> {
             }
             outcomes.extend(mo);
         }
-        StepReport { outcomes, connected: self.dev.is_some() }
+        StepReport { outcomes, connected: self.dev.is_some(), nzxt_rpm: self.nzxt_rpm }
     }
 
     /// Called on exit: motherboard headers go back to the BIOS; the NZXT hub is left alone

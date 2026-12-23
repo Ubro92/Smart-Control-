@@ -112,7 +112,7 @@ impl App {
                 if b.mode != "static" {
                     changed |= ui.add(egui::Slider::new(&mut b.speed, 0.1..=5.0).text("Velocità")).changed();
                 }
-                changed |= ui.add(egui::Slider::new(&mut b.brightness, 0.0..=1.0).text("Luminosità")).changed();
+                changed |= ui.add(egui::Slider::new(&mut b.brightness, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)).custom_parser(|t| t.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)).trailing_fill(true).text("Luminosità")).changed();
                 let mut n = b.argb_leds as u32;
                 if ui.add(egui::Slider::new(&mut n, 1..=120).text("LED sull'header indirizzabile")).changed() {
                     b.argb_leds = n as u8;
@@ -207,7 +207,7 @@ impl App {
                         changed = true;
                     }
                 }
-                changed |= ui.add(egui::Slider::new(&mut r.brightness, 0.0..=1.0).text("Luminosità")).changed();
+                changed |= ui.add(egui::Slider::new(&mut r.brightness, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)).custom_parser(|t| t.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)).trailing_fill(true).text("Luminosità")).changed();
                 changed |= ui.checkbox(&mut r.off, "Spegni i LED delle RAM").changed();
             }
         });

@@ -108,7 +108,6 @@ pub fn apply(cfg: &mut Config, s: &SyncState) -> usize {
 
 impl App {
     pub(super) fn sync_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("Sincronizza luci").strong().size(22.0));
         ui.weak("Scegli i dispositivi e un effetto: viene applicato a tutti insieme. Ogni dispositivo si rifinisce poi nella sua pagina.");
         let s = &mut self.sync;
         theme::card(ui, Some("Dispositivi"), |ui| {
@@ -136,7 +135,7 @@ impl App {
                         ui.color_edit_button_srgb(&mut s.color);
                     });
                 }
-                ui.add(egui::Slider::new(&mut s.brightness, 0.0..=1.0).text("Luminosità"));
+                ui.add(egui::Slider::new(&mut s.brightness, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)).custom_parser(|t| t.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)).trailing_fill(true).text("Luminosità"));
                 if s.effect != Effect::Fixed {
                     ui.add(egui::Slider::new(&mut s.speed, 0.0..=1.0).text("Velocità"));
                 }
