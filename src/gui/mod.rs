@@ -344,7 +344,6 @@ impl eframe::App for App {
             entry(ui, Page::Hub, "Hub NZXT", Some(dots[0]));
             entry(ui, Page::Board, "Scheda madre", Some(dots[1]));
             entry(ui, Page::Ram, "Memoria RAM", Some(dots[2]));
-            theme::nav_add(ui, "+ Aggiungi dispositivo", "In arrivo: altri dispositivi, come il mouse");
             theme::nav_group(ui, "Strumenti");
             entry(ui, Page::Sync, "Sincronizza luci", None);
         };

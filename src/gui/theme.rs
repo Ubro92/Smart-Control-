@@ -191,14 +191,3 @@ pub fn nav_group(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text.to_uppercase()).size(11.0).color(Color32::from_gray(120)));
     ui.add_space(2.0);
 }
-
-/// Dashed placeholder entry ("+ Aggiungi dispositivo").
-pub fn nav_add(ui: &mut egui::Ui, text: &str, hint: &str) {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::hover());
-    let r = rect.shrink(1.0);
-    let st = Stroke::new(1.0, Color32::from_gray(75));
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    ui.painter().extend(egui::Shape::dashed_line(&pts, st, 4.0, 3.0));
-    ui.painter().text(rect.left_center() + egui::vec2(14.0, 0.0), egui::Align2::LEFT_CENTER, text, FontId::proportional(14.0), Color32::from_gray(130));
-    resp.on_hover_text(hint);
-}

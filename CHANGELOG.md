@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+- Overview redesigned: temperature tiles, device list with status dots, fan bars.
+- Removed the non-functional "+ Aggiungi dispositivo" placeholder from the menu.
+
 ## 0.14.0
 - New: **Segui il colore di Windows** (Sincronizza luci). The lights take the Windows accent colour, so changing the wallpaper changes the lights too.
 - Polled every 3 s; effects and brightness are kept, only colours change. Per-device checkboxes (hub, motherboard, RAM).
