@@ -42,6 +42,59 @@ mod imp {
         Ok(HidApiTransport { dev })
     }
 
+    /// Read-only survey of every HID interface (ids, usages, and for the Attack Shark mouse
+    /// dongle the HID report descriptor). Written to `hidscan.txt` by `tabula hidscan`.
+    pub fn scan() -> String {
+        use std::fmt::Write;
+        let api = match HidApi::new() {
+            Ok(a) => a,
+            Err(e) => return format!("cannot initialise the HID subsystem: {e}"),
+        };
+        let mut out = String::new();
+        let mut list: Vec<_> = api.device_list().collect();
+        list.sort_by_key(|i| (i.vendor_id(), i.product_id(), i.interface_number(), i.usage_page(), i.usage()));
+        let _ = writeln!(out, "HID interfaces: {}", list.len());
+        for i in &list {
+            let _ = writeln!(
+                out,
+                "{:04x}:{:04x} if={:<2} usage={:04x}/{:04x} {} | {}",
+                i.vendor_id(),
+                i.product_id(),
+                i.interface_number(),
+                i.usage_page(),
+                i.usage(),
+                i.manufacturer_string().unwrap_or("?"),
+                i.product_string().unwrap_or("?")
+            );
+        }
+        for i in &list {
+            let mfr = i.manufacturer_string().unwrap_or("");
+            let wanted = i.vendor_id() == 0x1D57 || (i.vendor_id() == 0x045E && !mfr.contains("Microsoft"));
+            if !wanted {
+                continue;
+            }
+            let _ = writeln!(out, "\n== {:04x}:{:04x} interface {} usage {:04x}/{:04x}", i.vendor_id(), i.product_id(), i.interface_number(), i.usage_page(), i.usage());
+            match i.open_device(&api) {
+                Ok(dev) => {
+                    let mut buf = [0u8; 4096];
+                    match dev.get_report_descriptor(&mut buf) {
+                        Ok(n) => {
+                            let hex: Vec<String> = buf[..n].iter().map(|b| format!("{b:02x}")).collect();
+                            let _ = writeln!(out, "report descriptor ({n} bytes):\n{}", hex.join(" "));
+                        }
+                        Err(e) => {
+                            let _ = writeln!(out, "report descriptor: {e}");
+                        }
+                    }
+                }
+                Err(e) => {
+                    let _ = writeln!(out, "cannot open: {e}");
+                }
+            }
+        }
+        out
+    }
+
     /// Open the first NZXT Smart Device V2 found. Returns the transport and its PID.
     pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
         let api = HidApi::new().context("cannot initialise the HID subsystem")?;
@@ -79,9 +132,13 @@ mod imp {
         bail!("HID access is only implemented for Windows")
     }
 
+    pub fn scan() -> String {
+        "HID access is only implemented for Windows".into()
+    }
+
     pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
         bail!("HID access is only implemented for Windows (build with the Windows target)")
     }
 }
 
-pub use imp::{open_aura, open_smart_device, HidApiTransport};
+pub use imp::{open_aura, open_smart_device, scan, HidApiTransport};

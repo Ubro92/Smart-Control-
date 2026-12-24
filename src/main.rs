@@ -459,6 +459,17 @@ fn cmd_ramscan() -> Result<()> {
     Ok(())
 }
 
+/// Read-only list of the HID interfaces (and the Attack Shark mouse report descriptors);
+/// written to `hidscan.txt` next to the exe.
+fn cmd_hidscan() -> Result<()> {
+    let report = tabula::device::hid::scan();
+    let path = exe_dir().join("hidscan.txt");
+    let _ = std::fs::write(&path, &report);
+    println!("{report}");
+    tabula::console::message_box("Tabula - hidscan", &format!("Saved to {}\n\nSend that file back.", path.display()));
+    Ok(())
+}
+
 fn cmd_update(args: &[String]) -> Result<()> {
     let rel = tabula::update::latest()?;
     println!("installed: {}   latest: {}", tabula::update::CURRENT, rel.tag);
@@ -608,6 +619,7 @@ fn main() {
         Some("gui") => cmd_gui(&args[1..]),
         Some("sensors") => cmd_sensors(),
         Some("ramscan") => cmd_ramscan(),
+        Some("hidscan") => cmd_hidscan(),
         Some("status") => cmd_status(),
         Some("fan") => cmd_fan(&args[1..]),
         Some("color") => cmd_color(&args[1..]),

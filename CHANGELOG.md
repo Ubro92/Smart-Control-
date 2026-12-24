@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.1
+- New command `tabula hidscan`: read-only list of the HID interfaces and, for the Attack Shark mouse dongle, its report descriptors (saved to `hidscan.txt`). First step towards managing the mouse from Tabula.
+
 ## 0.15.0
 - New look following the new mock-up: darker palette, page title in the top bar, underlined tabs, new Overview (temperature/fan cards, device list with status, quick profile), on/off switches.
 - New: **Calibra colori**. Per-device red/green/blue gain (hub channel 1 and 2, board LEDs, ARGB strip, RAM module 1 and 2) so the same colour looks the same on different controllers. Applied to every colour sent, including effects and the Windows accent colour. A test colour can be shown on all devices while tuning.
