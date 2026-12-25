@@ -1,0 +1,35 @@
+name: hidlog
+
+# Builds the logging hidapi.dll proxy (tools/hidlog) and publishes it as a pre-release,
+# which never counts as the "latest" release used by the updater.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/hidlog/**', '.github/workflows/hidlog.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  proxy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build
+        shell: pwsh
+        run: |
+          cl /nologo /LD /O2 /W3 /D_CRT_SECURE_NO_WARNINGS tools\hidlog\hidapi_proxy.c /Fe:hidapi.dll
+          dumpbin /exports hidapi.dll
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item hidapi.dll dist\hidapi.dll
+          Compress-Archive -Path dist\hidapi.dll -DestinationPath hidlog-hidapi.zip -Force
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete hidlog-tool --yes --cleanup-tag 2>$null
+          gh release create hidlog-tool hidlog-hidapi.zip --prerelease --title "hidlog (hidapi.dll logging proxy)" --notes "Read-only logging proxy for the Attack Shark software. See tools/hidlog."

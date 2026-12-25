@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.2
+- Developer tool (not part of Tabula): `tools/hidlog`, a logging proxy for hidapi.dll used to record the traffic of the Attack Shark software, built by CI as a separate pre-release.
+
 ## 0.15.1
 - New command `tabula hidscan`: read-only list of the HID interfaces and, for the Attack Shark mouse dongle, its report descriptors (saved to `hidscan.txt`). First step towards managing the mouse from Tabula.
 
