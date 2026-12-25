@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.1
+- `tabula mouse` now shows its result in a window and saves `mouse.txt`, so it works from a shortcut too.
+
 ## 0.16.0
 - Attack Shark X1 (first step): `tabula mouse` shows battery, DPI stages and report rate; `tabula mouse dpi <stage> <dpi>` and `tabula mouse rate <1000|500>` change them. Works with the 2.4 GHz dongle (decoded from a real trace); the cable is tried too but untested. Protocol notes in `docs/`.
 
