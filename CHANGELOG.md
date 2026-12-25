@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.0
+- Attack Shark X1 (first step): `tabula mouse` shows battery, DPI stages and report rate; `tabula mouse dpi <stage> <dpi>` and `tabula mouse rate <1000|500>` change them. Works with the 2.4 GHz dongle (decoded from a real trace); the cable is tried too but untested. Protocol notes in `docs/`.
+
 ## 0.15.2
 - Developer tool (not part of Tabula): `tools/hidlog`, a logging proxy for hidapi.dll used to record the traffic of the Attack Shark software, built by CI as a separate pre-release.
 

@@ -95,6 +95,45 @@ mod imp {
         out
     }
 
+    /// Attack Shark X1: input collection (usage page 0x0A) + feature collection (0x0B) of interface 2.
+    pub struct MouseHid {
+        input: HidDevice,
+        feature: HidDevice,
+    }
+
+    impl crate::device::attack_shark::MouseIo for MouseHid {
+        fn set_feature(&mut self, data: &[u8]) -> Result<()> {
+            self.feature.send_feature_report(data).map_err(|e| anyhow!("feature write failed: {e}"))
+        }
+        fn get_feature(&mut self, id: u8, len: usize) -> Result<Vec<u8>> {
+            let mut buf = vec![0u8; len.max(2)];
+            buf[0] = id;
+            let n = self.feature.get_feature_report(&mut buf).map_err(|e| anyhow!("feature read failed: {e}"))?;
+            buf.truncate(n);
+            Ok(buf)
+        }
+        fn read_input(&mut self, timeout_ms: i32) -> Result<Option<Vec<u8>>> {
+            let mut buf = [0u8; 64];
+            let n = self.input.read_timeout(&mut buf, timeout_ms).map_err(|e| anyhow!("input read failed: {e}"))?;
+            Ok((n > 0).then(|| buf[..n].to_vec()))
+        }
+    }
+
+    /// Open the Attack Shark X1 (dongle or cable). Returns the handles and the USB PID.
+    pub fn open_mouse() -> Result<(MouseHid, u16)> {
+        use crate::device::attack_shark::{PIDS, VID};
+        let api = HidApi::new().context("cannot initialise the HID subsystem")?;
+        for pid in PIDS {
+            let find = |page: u16| api.device_list().find(|i| i.vendor_id() == VID && i.product_id() == pid && i.interface_number() == 2 && i.usage_page() == page);
+            if let (Some(inp), Some(feat)) = (find(0x0A), find(0x0B)) {
+                let input = inp.open_device(&api).context("cannot open the mouse input interface (is the Attack Shark software running?)")?;
+                let feature = feat.open_device(&api).context("cannot open the mouse feature interface (is the Attack Shark software running?)")?;
+                return Ok((MouseHid { input, feature }, pid));
+            }
+        }
+        bail!("no Attack Shark X1 found (looked for {VID:04x}:fa60 dongle and {VID:04x}:2111 cable)")
+    }
+
     /// Open the first NZXT Smart Device V2 found. Returns the transport and its PID.
     pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
         let api = HidApi::new().context("cannot initialise the HID subsystem")?;
@@ -136,9 +175,25 @@ mod imp {
         "HID access is only implemented for Windows".into()
     }
 
+    pub struct MouseHid;
+    impl crate::device::attack_shark::MouseIo for MouseHid {
+        fn set_feature(&mut self, _d: &[u8]) -> Result<()> {
+            bail!("HID is only supported on Windows")
+        }
+        fn get_feature(&mut self, _id: u8, _len: usize) -> Result<Vec<u8>> {
+            bail!("HID is only supported on Windows")
+        }
+        fn read_input(&mut self, _t: i32) -> Result<Option<Vec<u8>>> {
+            bail!("HID is only supported on Windows")
+        }
+    }
+    pub fn open_mouse() -> Result<(MouseHid, u16)> {
+        bail!("HID is only supported on Windows")
+    }
+
     pub fn open_smart_device() -> Result<(HidApiTransport, u16)> {
         bail!("HID access is only implemented for Windows (build with the Windows target)")
     }
 }
 
-pub use imp::{open_aura, open_smart_device, scan, HidApiTransport};
+pub use imp::{open_aura, open_mouse, open_smart_device, scan, HidApiTransport, MouseHid};
