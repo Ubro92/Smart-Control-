@@ -34,10 +34,6 @@ const TEMPS: [(&str, u16); 7] = [
 pub const HEADER_NAMES: [&str; FAN_COUNT] =
     ["Chassis Fan 1", "CPU Fan", "Chassis Fan 2", "Chassis Fan 3", "CPU OPT Fan", "Chassis Fan 4", "AIO Pump"];
 
-pub fn header_name(channel: u8) -> &'static str {
-    HEADER_NAMES.get((channel as usize).wrapping_sub(1)).copied().unwrap_or("?")
-}
-
 /// (chip id, revision) -> chip name, for the NCT679x family that shares this register map.
 pub fn chip_name(id: u8, rev: u8) -> Option<&'static str> {
     match (id, rev) {
@@ -93,9 +89,10 @@ impl NuvotonSio {
 
     fn detect(&mut self) -> Result<()> {
         let m = self.isa.take();
-        let _g = m.as_ref().and_then(|m| m.lock(1000));
-        let r = self.detect_locked();
-        drop(_g);
+        let r = {
+            let _g = m.as_ref().and_then(|m| m.lock(1000));
+            self.detect_locked()
+        };
         self.isa = m;
         r
     }
@@ -405,7 +402,7 @@ pub mod fake {
                 "ioctl_superio_inb" => vec![match i[0] {
                     0x20 => 0xD8,
                     0x21 => 0x02,
-                    0x28 => if self.locked { 0x10 } else { 0 },
+                    0x28 if self.locked => 0x10,
                     _ => 0,
                 }],
                 "ioctl_superio_inw" => vec![match i[0] {

@@ -228,38 +228,68 @@ impl App {
             );
         }
         let total: usize = led.segments.iter().map(|s| s.leds).sum();
-        let mut first_led = 0usize;
-        for (si, seg) in led.segments.iter_mut().enumerate() {
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(format!("{}. {}", si + 1, seg.name)).strong());
-                let mut n = seg.leds;
-                if ui.add(egui::DragValue::new(&mut n).range(1..=MAX_LEDS_PER_CHANNEL).suffix(" LED")).on_hover_text("Numero di LED del dispositivo (usa la calibrazione se non sei sicuro)").changed() {
-                    leds::resize(seg, n);
-                    changed = true;
-                }
-                if ui.button("Tutto col pennello").clicked() {
-                    seg.colors = vec![leds::hex(brush)];
-                    changed = true;
-                }
-                if ui.button("Spegni").clicked() {
-                    seg.colors = vec!["000000".into()];
-                    changed = true;
+        // One card per device, side by side while the window is wide enough (like NZXT CAM).
+        ui.add_space(8.0);
+        let gap = 10.0;
+        let card_w = |s: &crate::config::Segment| leds::widget_size(s.leds, is_fan(&s.name)).x.max(190.0) + 24.0;
+        let mut rows: Vec<Vec<usize>> = vec![vec![]];
+        let mut used = 0.0;
+        for (i, s) in led.segments.iter().enumerate() {
+            let w = card_w(s);
+            if used > 0.0 && used + gap + w > ui.available_width() {
+                rows.push(vec![]);
+                used = 0.0;
+            }
+            used += w + gap;
+            rows.last_mut().expect("one row exists").push(i);
+        }
+        let small = |t: &str| egui::Button::new(egui::RichText::new(t).size(13.0)).fill(theme::CARD);
+        let mut first = vec![0usize; led.segments.len()];
+        for i in 1..first.len() {
+            first[i] = first[i - 1] + led.segments[i - 1].leds;
+        }
+        ui.spacing_mut().item_spacing.y = gap;
+        for row in rows {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for si in row {
+                    let seg = &mut led.segments[si];
+                    let ring = is_fan(&seg.name);
+                    let hl = test.and_then(|t| t.checked_sub(first[si])).filter(|i| *i < seg.leds);
+                    egui::Frame::new().fill(theme::FILL).corner_radius(10).inner_margin(12).show(ui, |ui| {
+                        ui.set_width(card_w(seg) - 24.0);
+                        ui.vertical(|ui| {
+                            ui.label(egui::RichText::new(format!("{}. {}", si + 1, seg.name)).strong());
+                            ui.horizontal(|ui| {
+                                let mut n = seg.leds;
+                                if ui.add(egui::DragValue::new(&mut n).range(1..=MAX_LEDS_PER_CHANNEL).suffix(" LED")).on_hover_text("Numero di LED del dispositivo (usa la calibrazione se non sei sicuro)").changed() {
+                                    leds::resize(seg, n);
+                                    changed = true;
+                                }
+                                if ui.add(small("Pennello")).on_hover_text("Tutti i LED col colore del pennello").clicked() {
+                                    seg.colors = vec![leds::hex(brush)];
+                                    changed = true;
+                                }
+                                if ui.add(small("Spegni")).clicked() {
+                                    seg.colors = vec!["000000".into()];
+                                    changed = true;
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                ui.color_edit_button_srgb(&mut grad.0);
+                                ui.label("a");
+                                ui.color_edit_button_srgb(&mut grad.1);
+                                if ui.add(small("Sfumatura")).clicked() {
+                                    leds::gradient(seg, grad.0, grad.1);
+                                    changed = true;
+                                }
+                            });
+                            ui.add_space(4.0);
+                            changed |= leds::led_widget(ui, seg, ring, brush, hl);
+                        });
+                    });
                 }
             });
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Gradiente:");
-                ui.color_edit_button_srgb(&mut grad.0);
-                ui.label("a");
-                ui.color_edit_button_srgb(&mut grad.1);
-                if ui.button("Applica").clicked() {
-                    leds::gradient(seg, grad.0, grad.1);
-                    changed = true;
-                }
-            });
-            let hl = test.and_then(|t| t.checked_sub(first_led)).filter(|i| *i < seg.leds);
-            changed |= leds::led_widget(ui, seg, is_fan(&seg.name), brush, hl);
-            first_led += seg.leds;
         }
         if total > MAX_LEDS_PER_CHANNEL {
             ui.colored_label(theme::BAD, format!("{total} LED configurati: il controller ne pilota al massimo {MAX_LEDS_PER_CHANNEL} per canale."));

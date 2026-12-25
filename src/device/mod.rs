@@ -1,7 +1,6 @@
 //! Hardware devices. Each device talks through a small transport trait so the
 //! protocol code can be tested without hardware.
 
-pub mod attack_shark;
 pub mod aura_usb;
 pub mod hid;
 pub mod nzxt_sdv2;

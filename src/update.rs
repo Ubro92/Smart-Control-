@@ -21,7 +21,7 @@ pub struct Release {
 
 /// "v0.8.0-build.27" / "0.8.0" -> (0, 8, 0)
 pub fn parse_version(s: &str) -> Option<(u32, u32, u32)> {
-    let core = s.trim().trim_start_matches('v').split(|c| c == '-' || c == '+').next()?;
+    let core = s.trim().trim_start_matches('v').split(['-', '+']).next()?;
     let mut it = core.split('.').map(|p| p.parse::<u32>());
     Some((it.next()?.ok()?, it.next()?.ok()?, it.next()?.ok()?))
 }

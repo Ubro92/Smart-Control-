@@ -177,12 +177,34 @@ impl App {
                     changed |= ui.checkbox(&mut f.board, "Scheda madre").changed();
                     changed |= ui.checkbox(&mut f.ram, "Memoria RAM").changed();
                 });
+                let mut on = f.vivid > 0;
+                if ui.checkbox(&mut on, "Colore più netto (meno pastello)").on_hover_text("Mantiene la tinta scelta da Windows ma la rende più pura e luminosa, così sui LED non appare slavata").changed() {
+                    f.vivid = if on { 100 } else { 0 };
+                    changed = true;
+                }
+                if on {
+                    ui.horizontal(|ui| {
+                        ui.label("Intensità");
+                        let mut v = f.vivid;
+                        if ui.add(egui::Slider::new(&mut v, 10..=100).suffix(" %").trailing_fill(true)).changed() {
+                            f.vivid = v;
+                            changed = true;
+                        }
+                    });
+                }
+                let vivid = f.vivid;
                 match now {
                     Some((r, g, b)) => {
+                        let (lr, lg, lb) = crate::accent::vivid((r, g, b), vivid);
                         ui.horizontal(|ui| {
-                            ui.label("Colore attuale di Windows:");
+                            ui.label("Colore di Windows:");
                             ui.add_enabled(false, egui::Button::new("      ").fill(egui::Color32::from_rgb(r, g, b)));
                             ui.label(format!("#{r:02X}{g:02X}{b:02X}"));
+                            if vivid > 0 {
+                                ui.label("→ sui LED:");
+                                ui.add_enabled(false, egui::Button::new("      ").fill(egui::Color32::from_rgb(lr, lg, lb)));
+                                ui.label(format!("#{lr:02X}{lg:02X}{lb:02X}"));
+                            }
                         });
                     }
                     None => {

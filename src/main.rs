@@ -459,46 +459,6 @@ fn cmd_ramscan() -> Result<()> {
     Ok(())
 }
 
-/// Read-only list of the HID interfaces (and the Attack Shark mouse report descriptors);
-/// written to `hidscan.txt` next to the exe.
-fn cmd_hidscan() -> Result<()> {
-    let report = tabula::device::hid::scan();
-    let path = exe_dir().join("hidscan.txt");
-    let _ = std::fs::write(&path, &report);
-    println!("{report}");
-    tabula::console::message_box("Tabula - hidscan", &format!("Saved to {}\n\nSend that file back.", path.display()));
-    Ok(())
-}
-
-/// Attack Shark X1: `mouse` (status), `mouse dpi <stage 1-6> <dpi>`, `mouse rate <1000|500>`.
-fn cmd_mouse(args: &[String]) -> Result<()> {
-    use tabula::device::attack_shark as x1;
-    let (mut io, pid) = tabula::device::hid::open_mouse()?;
-    let mut out = format!("Attack Shark X1 ({})\n", if pid == 0xFA60 { "2.4 GHz dongle" } else { "cable" });
-    let bad = || anyhow::anyhow!("usage: tabula mouse | mouse dpi <stage 1-6> <dpi> | mouse rate <1000|500>");
-    match args.first().map(String::as_str) {
-        None => out += &x1::describe(&mut io)?,
-        Some("dpi") => {
-            let stage: usize = args.get(1).and_then(|s| s.parse().ok()).ok_or_else(bad)?;
-            let dpi: u32 = args.get(2).and_then(|s| s.parse().ok()).ok_or_else(bad)?;
-            let acked = x1::set_dpi(&mut io, stage, dpi)?;
-            out += &format!("stage {stage} set to {dpi} DPI{}\n", if acked { "" } else { " (no ack seen)" });
-        }
-        Some("rate") => {
-            let hz: u32 = args.get(1).and_then(|s| s.parse().ok()).ok_or_else(bad)?;
-            let acked = x1::set_rate(&mut io, hz)?;
-            out += &format!("report rate set to {hz} Hz{}\n", if acked { "" } else { " (no ack seen)" });
-        }
-        _ => return Err(bad()),
-    }
-    // The exe has no console when started from a shortcut: also save and show the result.
-    print!("{out}");
-    let path = exe_dir().join("mouse.txt");
-    let _ = std::fs::write(&path, &out);
-    tabula::console::message_box("Tabula - mouse", &out);
-    Ok(())
-}
-
 fn cmd_update(args: &[String]) -> Result<()> {
     let rel = tabula::update::latest()?;
     println!("installed: {}   latest: {}", tabula::update::CURRENT, rel.tag);
@@ -648,8 +608,6 @@ fn main() {
         Some("gui") => cmd_gui(&args[1..]),
         Some("sensors") => cmd_sensors(),
         Some("ramscan") => cmd_ramscan(),
-        Some("hidscan") => cmd_hidscan(),
-        Some("mouse") => cmd_mouse(&args[1..]),
         Some("status") => cmd_status(),
         Some("fan") => cmd_fan(&args[1..]),
         Some("color") => cmd_color(&args[1..]),

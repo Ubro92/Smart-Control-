@@ -8,9 +8,9 @@ pub const WARN: Color32 = Color32::from_rgb(240, 190, 60);
 pub const BAD: Color32 = Color32::from_rgb(235, 100, 100);
 pub const BG: Color32 = Color32::from_rgb(15, 16, 19);
 pub const NAV: Color32 = Color32::from_rgb(21, 22, 26);
-const CARD: Color32 = Color32::from_rgb(22, 23, 28);
+pub const CARD: Color32 = Color32::from_rgb(22, 23, 28);
 const CARD_EDGE: Color32 = Color32::from_rgb(36, 38, 45);
-const FILL: Color32 = Color32::from_rgb(35, 37, 44);
+pub const FILL: Color32 = Color32::from_rgb(35, 37, 44);
 const FILL_HOVER: Color32 = Color32::from_rgb(51, 54, 63);
 pub const MUTED: Color32 = Color32::from_rgb(154, 158, 170);
 

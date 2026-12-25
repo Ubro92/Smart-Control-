@@ -7,7 +7,7 @@ di pochi MB, senza servizi, senza installer e senza il software OEM che pesa e v
 Pagine per dispositivo (Hub NZXT, Scheda madre, Memoria RAM), un profilo ventole globale
 (Silenzioso, Bilanciato, Prestazioni o personale), curve per ogni ventola con il sensore che scegli
 tu, colori per singola ventola o per singolo LED, effetti animati e aggiornamento dal repository
-con un clic. Altri dispositivi (per esempio il mouse) arriveranno come nuove pagine.
+con un clic.
 
 ## Cosa fa di diverso dal software OEM
 

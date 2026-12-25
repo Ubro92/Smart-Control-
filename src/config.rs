@@ -322,20 +322,39 @@ impl Default for RamLedCfg {
     }
 }
 
+/// What a device must be sent so that pure red, green and blue look right on it: row 0 is the
+/// colour to send for pure red, row 1 for pure green, row 2 for pure blue. Any other colour is
+/// the same mix of these rows, so the correction holds for every colour and effect.
+pub type Matrix = [[u8; 3]; 3];
+pub const IDENTITY: Matrix = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+
 /// Per-device colour correction: LEDs of different controllers render the same colour a bit
-/// differently, so every device gets a gain (percent, 20..=100) for red, green and blue.
+/// differently, so every device gets its own red, green and blue.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct CalCfg {
-    /// Keys: hub1, hub2, board, argb, ram1, ram2. Missing = 100/100/100.
+    /// Keys: hub1, hub2, board, argb, ram1, ram2. Missing = no correction.
+    pub matrix: std::collections::BTreeMap<String, Matrix>,
+    /// Settings of 0.15.x (percent gain per channel); still read, never written.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub gains: std::collections::BTreeMap<String, [u8; 3]>,
     /// Test colour shown on every device while the calibration page is open.
     pub test: Option<[u8; 3]>,
 }
 
 impl CalCfg {
-    pub fn gain(&self, key: &str) -> [u8; 3] {
-        self.gains.get(key).copied().unwrap_or([100; 3])
+    pub fn matrix(&self, key: &str) -> Matrix {
+        if let Some(m) = self.matrix.get(key) {
+            return *m;
+        }
+        match self.gains.get(key) {
+            Some(g) => std::array::from_fn(|i| std::array::from_fn(|j| if i == j { ((255 * g[i].min(100) as u32 + 50) / 100) as u8 } else { 0 })),
+            None => IDENTITY,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.matrix.is_empty() && self.gains.is_empty()
     }
 }
 
@@ -348,12 +367,20 @@ fn hex_to_rgb(h: &str) -> Option<[u8; 3]> {
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
 
-/// Scale a "RRGGBB" colour by a gain; anything that is not a colour is returned unchanged.
-pub fn scale_hex(h: &str, g: [u8; 3]) -> String {
+/// Send `c` through a device matrix.
+pub fn apply_matrix(c: [u8; 3], m: &Matrix) -> [u8; 3] {
+    std::array::from_fn(|j| {
+        let sum: u32 = (0..3).map(|i| c[i] as u32 * m[i][j] as u32).sum();
+        ((sum + 127) / 255).min(255) as u8
+    })
+}
+
+/// Same for a "RRGGBB" colour; anything that is not a colour is returned unchanged.
+pub fn calibrate_hex(h: &str, m: &Matrix) -> String {
     match hex_to_rgb(h) {
-        Some(c) if g != [100; 3] => {
-            let f = |v: u8, p: u8| ((v as u32 * p.min(100) as u32 + 50) / 100) as u8;
-            format!("{:02X}{:02X}{:02X}", f(c[0], g[0]), f(c[1], g[1]), f(c[2], g[2]))
+        Some(c) if *m != IDENTITY => {
+            let o = apply_matrix(c, m);
+            format!("{:02X}{:02X}{:02X}", o[0], o[1], o[2])
         }
         _ => h.to_string(),
     }
@@ -367,11 +394,13 @@ pub struct FollowCfg {
     pub hub: bool,
     pub board: bool,
     pub ram: bool,
+    /// 0 = use the accent as Windows gives it; 1..=100 = push it towards a pure, bright colour.
+    pub vivid: u8,
 }
 
 impl Default for FollowCfg {
     fn default() -> Self {
-        FollowCfg { enabled: false, hub: true, board: true, ram: true }
+        FollowCfg { enabled: false, hub: true, board: true, ram: true, vivid: 0 }
     }
 }
 
@@ -506,6 +535,7 @@ impl Config {
         if !f.enabled {
             return c;
         }
+        let rgb = crate::accent::vivid(rgb, f.vivid);
         let hex = format!("{:02X}{:02X}{:02X}", rgb.0, rgb.1, rgb.2);
         if f.hub {
             for l in c.lighting.iter_mut() {
@@ -532,7 +562,7 @@ impl Config {
     }
 
     /// The configuration as it must be sent to the hardware: the calibration test colour (only
-    /// while `allow_test`, i.e. the window is open) and the per-device colour gains applied.
+    /// while `allow_test`, i.e. the window is open) and the per-device colour correction applied.
     pub fn calibrated(&self, allow_test: bool) -> Config {
         let mut c = self.clone();
         let cal = &self.calibration;
@@ -556,32 +586,32 @@ impl Config {
                 c.ram_led.module_leds.clear();
             }
         }
-        if cal.gains.is_empty() {
+        if cal.is_empty() {
             return c;
         }
         for l in c.lighting.iter_mut() {
-            let g = cal.gain(&format!("hub{}", l.channel));
+            let g = cal.matrix(&format!("hub{}", l.channel));
             for col in l.colors.iter_mut() {
-                *col = scale_hex(col, g);
+                *col = calibrate_hex(col, &g);
             }
             for seg in l.segments.iter_mut() {
                 for col in seg.colors.iter_mut() {
-                    *col = scale_hex(col, g);
+                    *col = calibrate_hex(col, &g);
                 }
             }
         }
-        c.board_led.rgb_color = scale_hex(&c.board_led.rgb_color, cal.gain("board"));
-        c.board_led.argb_color = scale_hex(&c.board_led.argb_color, cal.gain("argb"));
+        c.board_led.rgb_color = calibrate_hex(&c.board_led.rgb_color, &cal.matrix("board"));
+        c.board_led.argb_color = calibrate_hex(&c.board_led.argb_color, &cal.matrix("argb"));
         let n = c.ram_led.module_colors.len().max(c.ram_led.module_leds.len()).max(2);
         let base = c.ram_led.color.clone();
         c.ram_led.module_colors.resize(n, String::new());
         for (i, col) in c.ram_led.module_colors.iter_mut().enumerate() {
             let src = if col.is_empty() { base.clone() } else { col.clone() };
-            *col = scale_hex(&src, cal.gain(&format!("ram{}", i + 1)));
+            *col = calibrate_hex(&src, &cal.matrix(&format!("ram{}", i + 1)));
         }
         for (i, leds) in c.ram_led.module_leds.iter_mut().enumerate() {
             for col in leds.iter_mut().filter(|c| !c.is_empty()) {
-                *col = scale_hex(col, cal.gain(&format!("ram{}", i + 1)));
+                *col = calibrate_hex(col, &cal.matrix(&format!("ram{}", i + 1)));
             }
         }
         c
@@ -665,9 +695,9 @@ mod tests {
         c.lighting[0].mode = "fixed".into();
         c.lighting[0].colors = vec!["FF0000".into()];
         c.board_led.rgb_color = "FF8000".into();
-        c.calibration.gains.insert("hub1".into(), [100, 50, 100]);
-        c.calibration.gains.insert("board".into(), [50, 100, 100]);
-        c.calibration.gains.insert("ram2".into(), [100, 100, 50]);
+        c.calibration.gains.insert("hub1".into(), [100, 50, 100]); // old format still works
+        c.calibration.matrix.insert("board".into(), [[128, 0, 0], [0, 255, 0], [0, 0, 255]]);
+        c.calibration.matrix.insert("ram2".into(), [[255, 0, 0], [0, 255, 0], [0, 0, 128]]);
         c.ram_led.color = "0000FF".into();
         let k = c.calibrated(false);
         assert_eq!(k.lighting[0].colors, vec!["FF0000".to_string()]);
@@ -681,6 +711,35 @@ mod tests {
         let t = c.calibrated(true);
         assert_eq!(t.lighting[0].colors, vec!["008000".to_string()]); // test colour is calibrated too
         assert_eq!(t.board_led.rgb_color, "00FF00".to_string());
+    }
+
+    #[test]
+    fn matrix_corrects_each_primary_separately() {
+        // device whose red looks orange: send a little blue with red, and tone green down
+        let m: Matrix = [[255, 0, 20], [0, 200, 0], [0, 0, 255]];
+        assert_eq!(apply_matrix([255, 0, 0], &m), [255, 0, 20]);
+        assert_eq!(apply_matrix([0, 255, 0], &m), [0, 200, 0]);
+        assert_eq!(apply_matrix([0, 0, 255], &m), [0, 0, 255]);
+        // mixes follow: white = sum of the rows, clamped
+        assert_eq!(apply_matrix([255, 255, 255], &m), [255, 200, 255]);
+        assert_eq!(apply_matrix([128, 0, 0], &IDENTITY), [128, 0, 0]);
+        assert_eq!(calibrate_hex("FF0000", &m), "FF0014");
+        assert_eq!(calibrate_hex("nope", &m), "nope");
+        let mut cal = CalCfg::default();
+        assert!(cal.is_empty());
+        cal.gains.insert("x".into(), [50, 100, 100]);
+        assert_eq!(cal.matrix("x")[0], [128, 0, 0]);
+        assert_eq!(cal.matrix("y"), IDENTITY);
+    }
+
+    #[test]
+    fn vivid_accent_is_applied_when_following_windows() {
+        let mut c = Config::default();
+        c.follow_windows.enabled = true;
+        let pastel = (200, 150, 150);
+        assert_eq!(c.with_accent(pastel).board_led.argb_color, "C89696");
+        c.follow_windows.vivid = 100;
+        assert_eq!(c.with_accent(pastel).board_led.argb_color, "FF0000");
     }
 
     #[test]

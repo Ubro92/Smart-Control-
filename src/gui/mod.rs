@@ -78,6 +78,8 @@ pub fn run(path: PathBuf) -> Result<()> {
     .map_err(|e| anyhow!("cannot open the window: {e}"))
 }
 
+type Rgb = (u8, u8, u8);
+
 struct App {
     path: PathBuf,
     cfg: Config,
@@ -85,7 +87,7 @@ struct App {
     page: Page,
     sub: Sub,
     sync: sync::SyncState,
-    accent_seen: Option<(Instant, Option<(u8, u8, u8)>)>,
+    accent_seen: Option<(Instant, Option<Rgb>)>,
     selected_fan: usize,
     dirty_since: Option<Instant>,
     save_msg: Result<String, String>,

@@ -73,16 +73,25 @@ pub fn unhex(s: &str) -> [u8; 3] {
     crate::config::parse_hex_color(s).map(|(r, g, b)| [r, g, b]).unwrap_or([0, 0, 0])
 }
 
+/// Space taken by `led_widget`: a square for a fan, a strip as wide as its LEDs need.
+pub fn widget_size(leds: usize, ring: bool) -> Vec2 {
+    if ring {
+        Vec2::splat(160.0)
+    } else {
+        Vec2::new((leds as f32 * 22.0).clamp(160.0, 420.0), 36.0)
+    }
+}
+
 /// Draw one device and let the user click / drag over LEDs to paint them with `brush`.
 /// Returns true when a colour changed. `ring` = circular fan, otherwise a straight strip.
 pub fn led_widget(ui: &mut egui::Ui, seg: &mut Segment, ring: bool, brush: [u8; 3], highlight: Option<usize>) -> bool {
     let n = seg.leds.max(1);
-    let size = if ring { Vec2::splat(120.0) } else { Vec2::new((n as f32 * 22.0).clamp(120.0, 420.0), 36.0) };
+    let size = widget_size(n, ring);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let painter = ui.painter_at(rect);
     let center = rect.center();
     let radius = rect.width().min(rect.height()) / 2.0 - 10.0;
-    let led_r = if ring { (std::f32::consts::PI * radius / n as f32).clamp(4.0, 9.0) } else { (rect.width() / n as f32 / 2.0 - 1.0).clamp(3.0, 9.0) };
+    let led_r = if ring { (std::f32::consts::PI * radius / n as f32).clamp(4.0, 10.0) } else { (rect.width() / n as f32 / 2.0 - 1.0).clamp(3.0, 9.0) };
 
     if ring {
         painter.circle_stroke(center, radius + 6.0, Stroke::new(1.0, Color32::from_gray(50)));

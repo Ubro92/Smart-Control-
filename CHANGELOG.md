@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0
+- Removed the Attack Shark mouse experiments (command, logging tool, notes): the mouse keeps its own software.
+- Code clean-up: no compiler or clippy warnings, one unused function removed.
+- Lights: each fan or strip is its own card and the cards sit side by side when the window is wide enough; bigger rings.
+- Colour calibration now works per primary: for each device you set what is sent for pure red, pure green and pure blue (3 x 3 values); every other colour and effect follows. Old per-channel settings are still honoured.
+- Follow Windows colour: new option "Colore più netto" (with an intensity slider) that keeps the hue of the accent but makes it pure and bright, so pastel accents are no longer washed out on the LEDs.
+
 ## 0.16.1
 - `tabula mouse` now shows its result in a window and saves `mouse.txt`, so it works from a shortcut too.
 
