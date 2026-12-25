@@ -192,16 +192,32 @@ impl App {
                         }
                     });
                 }
-                changed |= ui.checkbox(&mut f.smooth, "Passaggio graduale tra i colori").on_hover_text("Quando l'accent cambia, le luci sfumano dal vecchio colore al nuovo in un paio di secondi invece di scattare").changed();
-                let vivid = f.vivid;
+                ui.horizontal(|ui| {
+                    ui.label("Tono");
+                    ui.label(egui::RichText::new("più freddo").size(12.0).color(theme::MUTED));
+                    changed |= ui.add(egui::Slider::new(&mut f.tone, -100..=100).show_value(false).trailing_fill(false)).on_hover_text("Se il colore di Windows è una via di mezzo (per esempio tra verde e giallo) scegli verso quale tono spingerlo").changed();
+                    ui.label(egui::RichText::new("più caldo").size(12.0).color(theme::MUTED));
+                    if f.tone != 0 && ui.small_button("0").on_hover_text("Nessuna preferenza").clicked() {
+                        f.tone = 0;
+                        changed = true;
+                    }
+                });
+                changed |= ui.checkbox(&mut f.smooth, "Passaggio graduale tra i colori").on_hover_text("Quando l'accent cambia, le luci sfumano dal vecchio colore al nuovo invece di scattare").changed();
+                if f.smooth {
+                    ui.horizontal(|ui| {
+                        ui.label("Durata");
+                        changed |= ui.add(egui::Slider::new(&mut f.fade_s, 0.5..=6.0).suffix(" s").trailing_fill(true)).changed();
+                        changed |= ui.checkbox(&mut f.fade_hue, "Passa per le tinte intermedie").on_hover_text("Invece di dissolvere un colore nell'altro, percorre la ruota dei colori (rosso, giallo, verde...)").changed();
+                    });
+                }
                 match now {
                     Some((r, g, b)) => {
-                        let (lr, lg, lb) = crate::accent::vivid((r, g, b), vivid);
+                        let (lr, lg, lb) = f.adjust((r, g, b));
                         ui.horizontal(|ui| {
                             ui.label("Colore di Windows:");
                             ui.add_enabled(false, egui::Button::new("      ").fill(egui::Color32::from_rgb(r, g, b)));
                             ui.label(format!("#{r:02X}{g:02X}{b:02X}"));
-                            if vivid > 0 {
+                            if (lr, lg, lb) != (r, g, b) {
                                 ui.label("→ sui LED:");
                                 ui.add_enabled(false, egui::Button::new("      ").fill(egui::Color32::from_rgb(lr, lg, lb)));
                                 ui.label(format!("#{lr:02X}{lg:02X}{lb:02X}"));

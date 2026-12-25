@@ -222,9 +222,8 @@ fn tooltip_text(readings: &std::collections::HashMap<String, f32>, outcomes: &[t
 type Rgb = (u8, u8, u8);
 /// How often the Windows accent colour is read (a registry read, very cheap).
 const ACCENT_POLL: Duration = Duration::from_millis(300);
-/// Length of the colour fade and the pause between its steps.
-const FADE_SECS: f32 = 1.5;
-const FADE_STEP: Duration = Duration::from_millis(100);
+/// Pause between the steps of a colour fade.
+const FADE_STEP: Duration = Duration::from_millis(40);
 
 fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<String>, verbose: bool) -> Result<()> {
     let failsafe = cfg.failsafe_duty.round() as u8;
@@ -264,6 +263,8 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut settle: Vec<Instant> = Vec::new();
     let mut settle_armed = false;
 
+    let mut readings = hub.read_all();
+    let mut last_read = Instant::now();
     let start = Instant::now();
     let mut last_summary = Instant::now() - Duration::from_secs(3600);
     let mut last_duty: Vec<(u8, u8)> = Vec::new();
@@ -323,9 +324,8 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                 }
             }
             if let Some((from, to, t0)) = fade {
-                let t = (t0.elapsed().as_secs_f32() / FADE_SECS).min(1.0);
-                let e = t * t * (3.0 - 2.0 * t); // smoothstep
-                shown = Some(tabula::accent::blend(from, to, e));
+                let t = (t0.elapsed().as_secs_f32() / base.follow_windows.fade_s.max(0.2)).min(1.0);
+                shown = Some(if base.follow_windows.fade_hue { tabula::accent::blend(from, to, t) } else { tabula::accent::mix(from, to, t) });
                 fade_next = Instant::now() + FADE_STEP;
                 if t >= 1.0 {
                     fade = None;
@@ -388,7 +388,11 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             }
         }
 
-        let readings = hub.read_all();
+        // while fading only the lights need frequent updates: keep sensor reads at the normal rate
+        if fade.is_none() || last_read.elapsed() >= poll {
+            readings = hub.read_all();
+            last_read = Instant::now();
+        }
         let report = runner.step(start.elapsed().as_secs_f64(), &readings);
 
         if let Ok(mut t) = tooltip.lock() {

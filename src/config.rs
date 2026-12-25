@@ -398,11 +398,24 @@ pub struct FollowCfg {
     pub vivid: u8,
     /// Fade from the old accent to the new one instead of jumping.
     pub smooth: bool,
+    /// Fade length in seconds.
+    pub fade_s: f32,
+    /// Fade round the colour wheel (through the in-between hues) instead of a plain cross-fade.
+    pub fade_hue: bool,
+    /// Tone priority: -100 (cooler) ..= 100 (warmer); 0 = as Windows says.
+    pub tone: i8,
+}
+
+impl FollowCfg {
+    /// The accent as the lights should use it: tone priority first, then the vivid push.
+    pub fn adjust(&self, rgb: (u8, u8, u8)) -> (u8, u8, u8) {
+        crate::accent::vivid(crate::accent::tone(rgb, self.tone), self.vivid)
+    }
 }
 
 impl Default for FollowCfg {
     fn default() -> Self {
-        FollowCfg { enabled: false, hub: true, board: true, ram: true, vivid: 0, smooth: false }
+        FollowCfg { enabled: false, hub: true, board: true, ram: true, vivid: 0, smooth: false, fade_s: 2.0, fade_hue: false, tone: 0 }
     }
 }
 
@@ -537,7 +550,7 @@ impl Config {
         if !f.enabled {
             return c;
         }
-        let rgb = crate::accent::vivid(rgb, f.vivid);
+        let rgb = f.adjust(rgb);
         let hex = format!("{:02X}{:02X}{:02X}", rgb.0, rgb.1, rgb.2);
         if f.hub {
             for l in c.lighting.iter_mut() {

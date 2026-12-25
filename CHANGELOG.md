@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.2
+- Colour fade reworked: it is now a plain cross-fade (constant total light, no bright bump in the middle), updated every 40 ms, with an adjustable length (0.5-6 s). The old walk round the colour wheel is an option ("Passa per le tinte intermedie").
+- Follow Windows colour: new "Tono" slider (cooler <-> warmer) to choose which way an in-between colour (say green-yellow) is pushed, up to 40 degrees of hue.
+- While fading, sensors are still read at the normal rate.
+
 ## 0.17.1
 - Follow Windows colour: new option "Passaggio graduale tra i colori" fades from the old accent to the new one in about 1.5 s instead of jumping.
 - The accent colour is now read straight from the registry every 0.3 s (it used to start `reg.exe` every 3 s), so the lights react faster and with less overhead. Part of the remaining delay is Windows itself updating the colour after a wallpaper change.

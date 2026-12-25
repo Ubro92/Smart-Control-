@@ -67,6 +67,39 @@ pub fn vivid(rgb: (u8, u8, u8), amount: u8) -> (u8, u8, u8) {
     from_hsv(h, s + (1.0 - s) * k, v + (1.0 - v) * k)
 }
 
+/// Cross-fade: every channel moves in a straight line, like dimming one light while raising the
+/// other. The total light stays constant, so there is no bright bump in between.
+pub fn mix(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> (u8, u8, u8) {
+    let t = t.clamp(0.0, 1.0);
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    (m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
+}
+
+/// Hue the tone slider pulls towards: orange for "warmer", azure for "cooler" (degrees / 60).
+const WARM: f32 = 0.5;
+const COOL: f32 = 3.6;
+/// Largest hue shift of the tone slider, in the same unit (40 degrees).
+const MAX_SHIFT: f32 = 40.0 / 60.0;
+
+/// Nudge the hue towards warm (`bias` > 0: red / orange / yellow) or cool (`bias` < 0: green /
+/// cyan / blue), up to 40 degrees at +-100, never past the target. Useful when the wallpaper's
+/// colour sits between two tones (say green and yellow). Greys are left alone.
+pub fn tone(rgb: (u8, u8, u8), bias: i8) -> (u8, u8, u8) {
+    let (h, s, v) = to_hsv(rgb);
+    if bias == 0 || s < 0.08 || v == 0.0 {
+        return rgb;
+    }
+    let target = if bias > 0 { WARM } else { COOL };
+    let mut d = target - h;
+    if d > 3.0 {
+        d -= 6.0;
+    } else if d < -3.0 {
+        d += 6.0;
+    }
+    let step = (MAX_SHIFT * (bias.unsigned_abs().min(100) as f32 / 100.0)).min(d.abs());
+    from_hsv(h + step.copysign(d), s, v)
+}
+
 /// Colour `t` (0..=1) of the way from `a` to `b`. Goes round the colour wheel by the short way
 /// (red -> green passes through yellow, not through a muddy brown); greys are mixed directly.
 pub fn blend(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> (u8, u8, u8) {
@@ -137,6 +170,30 @@ mod tests {
         assert_eq!(abgr_to_rgb(0xffd77800), (0x00, 0x78, 0xd7));
         assert_eq!(argb_to_rgb(0xc40078d7), (0x00, 0x78, 0xd7));
         assert_eq!(parse_reg_dword(t, "Missing"), None);
+    }
+
+    #[test]
+    fn tone_pulls_towards_warm_or_cool() {
+        let yellow_green = from_hsv(1.5, 1.0, 1.0); // 90 degrees
+        let warm = to_hsv(tone(yellow_green, 100)).0;
+        let cool = to_hsv(tone(yellow_green, -100)).0;
+        assert!((warm - 5.0 / 6.0).abs() < 0.03, "50 degrees (golden yellow), got {warm}");
+        assert!((cool - 13.0 / 6.0).abs() < 0.03, "130 degrees (cooler green), got {cool}");
+        assert_eq!(tone(yellow_green, 0), yellow_green);
+        assert_eq!(tone((128, 128, 128), 100), (128, 128, 128));
+        // already at the target: no overshoot
+        let orange = from_hsv(0.5, 1.0, 1.0);
+        assert_eq!(tone(orange, 100), orange);
+        // half strength moves half as far
+        let half = to_hsv(tone(yellow_green, 50)).0;
+        assert!((half - (1.5 - MAX_SHIFT / 2.0)).abs() < 0.03);
+    }
+
+    #[test]
+    fn mix_keeps_total_light_constant() {
+        let m = mix((255, 0, 0), (0, 255, 0), 0.5);
+        assert_eq!(m.0 as u32 + m.1 as u32 + m.2 as u32, 255 + 1);
+        assert_eq!(mix((10, 20, 30), (10, 20, 30), 0.7), (10, 20, 30));
     }
 
     #[test]
