@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.3
+- Colour fade without flashing: during a fade the motherboard LEDs and the RAM keep one connection open and only send colours (before, every step re-detected the devices and re-sent the full configuration, which made some of them blink). The log no longer fills with one block of lines per step.
+
 ## 0.17.2
 - Colour fade reworked: it is now a plain cross-fade (constant total light, no bright bump in the middle), updated every 40 ms, with an adjustable length (0.5-6 s). The old walk round the colour wheel is an option ("Passa per le tinte intermedie").
 - Follow Windows colour: new "Tono" slider (cooler <-> warmer) to choose which way an in-between colour (say green-yellow) is pushed, up to 40 degrees of hue.

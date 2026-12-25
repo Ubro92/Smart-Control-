@@ -7,6 +7,13 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static FILE: Mutex<Option<File>> = Mutex::new(None);
+/// While set, INFO lines are dropped (warnings and errors still go through). Used during the
+/// colour fade, which would otherwise write dozens of near-identical lines a second.
+static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_quiet(q: bool) {
+    QUIET.store(q, std::sync::atomic::Ordering::Relaxed);
+}
 
 pub fn init(path: Option<&Path>) {
     if let Some(p) = path {
@@ -29,6 +36,9 @@ pub fn timestamp() -> String {
 }
 
 pub fn write(level: &str, msg: &str) {
+    if level == "INFO" && QUIET.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let line = format!("{} {level:<5} {msg}", timestamp());
     eprintln!("{line}");
     if let Ok(mut g) = FILE.lock() {

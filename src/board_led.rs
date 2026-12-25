@@ -129,6 +129,30 @@ pub fn apply_with<T: HidTransport>(dev: &mut AuraUsb<T>, cfg: &BoardLedCfg, main
     Ok(())
 }
 
+/// A connection kept open for fast colour changes (the Windows-colour fade): the channels enter
+/// direct mode once and then only colour frames are sent, so nothing flashes between steps.
+pub struct Live {
+    dev: AuraUsb<crate::device::hid::HidApiTransport>,
+}
+
+impl Live {
+    pub fn open() -> Result<Self> {
+        animator::set(None);
+        let mut dev = AuraUsb::new(open_aura()?);
+        for c in [MAINBOARD_CHANNEL, 0, 1, 2] {
+            dev.enter_direct(c)?;
+        }
+        Ok(Live { dev })
+    }
+
+    pub fn send(&mut self, cfg: &BoardLedCfg) -> Result<()> {
+        for (ch, colors) in plan(cfg, 3)? {
+            self.dev.send_frame(ch, &colors)?;
+        }
+        Ok(())
+    }
+}
+
 /// Open the controller, log what it reports and apply `cfg`.
 pub fn apply(cfg: &BoardLedCfg) -> Result<()> {
     if cfg.mode != "static" && !cfg.off {

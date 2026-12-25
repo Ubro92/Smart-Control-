@@ -241,6 +241,9 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut fade: Option<(Rgb, Rgb, Instant)> = None;
     let mut accent_next = Instant::now() + ACCENT_POLL;
     let mut fade_next = Instant::now();
+    // Connections kept open while the colour fades, so the lights change without flashing.
+    let mut live_board: Option<tabula::board_led::Live> = None;
+    let mut live_ram: Option<tabula::ram_led::Live> = None;
     let effective = |b: &Config, a: Option<(u8, u8, u8)>| -> Config { a.map_or_else(|| b.clone(), |rgb| b.with_accent(rgb)).calibrated(tabula::status::gui_open()) };
     let cfg = effective(&base, shown);
     let mut runner = Runner::new(cfg.clone(), Box::new(connect));
@@ -285,6 +288,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                     accent = if base.follow_windows.enabled { tabula::accent::windows_accent() } else { None };
                     shown = accent;
                     fade = None;
+                    tabula::log::set_quiet(false);
                     let c = effective(&base, shown);
                     poll = Duration::from_millis(c.poll_ms);
                     board_cfg = c.board_led.clone();
@@ -303,6 +307,7 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             }
         }
 
+        let mut live_step = false;
         if base.follow_windows.enabled {
             let mut dirty = false;
             if Instant::now() >= accent_next {
@@ -332,8 +337,10 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                     shown = Some(to);
                 }
                 dirty = true;
+                live_step = true;
             }
             if dirty {
+                tabula::log::set_quiet(fade.is_some());
                 let c = effective(&base, shown);
                 board_cfg = c.board_led.clone();
                 ram_cfg = c.ram_led.clone();
@@ -346,7 +353,25 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             board_applied = None;
             ram_applied = None;
         }
-        if board_cfg.enabled && board_applied.as_ref() != Some(&board_cfg) && Instant::now() >= board_next {
+        if live_step && board_cfg.enabled && board_cfg.mode == "static" && board_applied.as_ref() != Some(&board_cfg) {
+            let sent = match live_board.as_mut() {
+                Some(l) => l.send(&board_cfg),
+                None => tabula::board_led::Live::open().and_then(|mut l| {
+                    let r = l.send(&board_cfg);
+                    live_board = Some(l);
+                    r
+                }),
+            };
+            match sent {
+                Ok(()) => board_applied = Some(board_cfg.clone()),
+                Err(e) => {
+                    warn!("motherboard LEDs (fade): {e:#}");
+                    live_board = None;
+                }
+            }
+        }
+        if board_cfg.enabled && board_applied.as_ref() != Some(&board_cfg) && Instant::now() >= board_next && fade.is_none() {
+            live_board = None;
             match tabula::board_led::apply(&board_cfg) {
                 Ok(()) => {
                     board_applied = Some(board_cfg.clone());
@@ -367,7 +392,25 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             }
         }
 
-        if ram_cfg.enabled && ram_applied.as_ref() != Some(&ram_cfg) && Instant::now() >= ram_next {
+        if live_step && ram_cfg.enabled && tabula::ram_led::effect_id(&ram_cfg.mode).is_none() && ram_applied.as_ref() != Some(&ram_cfg) {
+            let sent = match live_ram.as_mut() {
+                Some(l) => l.send(&ram_cfg),
+                None => tabula::ram_led::Live::open().and_then(|mut l| {
+                    let r = l.send(&ram_cfg);
+                    live_ram = Some(l);
+                    r
+                }),
+            };
+            match sent {
+                Ok(()) => ram_applied = Some(ram_cfg.clone()),
+                Err(e) => {
+                    warn!("RAM LEDs (fade): {e:#}");
+                    live_ram = None;
+                }
+            }
+        }
+        if ram_cfg.enabled && ram_applied.as_ref() != Some(&ram_cfg) && Instant::now() >= ram_next && fade.is_none() {
+            live_ram = None;
             match tabula::ram_led::apply(&ram_cfg) {
                 Ok(()) => {
                     ram_applied = Some(ram_cfg.clone());
