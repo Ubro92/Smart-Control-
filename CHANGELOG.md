@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1
+- Follow Windows colour: new option "Passaggio graduale tra i colori" fades from the old accent to the new one in about 1.5 s instead of jumping.
+- The accent colour is now read straight from the registry every 0.3 s (it used to start `reg.exe` every 3 s), so the lights react faster and with less overhead. Part of the remaining delay is Windows itself updating the colour after a wallpaper change.
+
 ## 0.17.0
 - Removed the Attack Shark mouse experiments (command, logging tool, notes): the mouse keeps its own software.
 - Code clean-up: no compiler or clippy warnings, one unused function removed.

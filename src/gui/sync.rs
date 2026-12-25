@@ -192,6 +192,7 @@ impl App {
                         }
                     });
                 }
+                changed |= ui.checkbox(&mut f.smooth, "Passaggio graduale tra i colori").on_hover_text("Quando l'accent cambia, le luci sfumano dal vecchio colore al nuovo in un paio di secondi invece di scattare").changed();
                 let vivid = f.vivid;
                 match now {
                     Some((r, g, b)) => {

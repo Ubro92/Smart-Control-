@@ -396,11 +396,13 @@ pub struct FollowCfg {
     pub ram: bool,
     /// 0 = use the accent as Windows gives it; 1..=100 = push it towards a pure, bright colour.
     pub vivid: u8,
+    /// Fade from the old accent to the new one instead of jumping.
+    pub smooth: bool,
 }
 
 impl Default for FollowCfg {
     fn default() -> Self {
-        FollowCfg { enabled: false, hub: true, board: true, ram: true, vivid: 0 }
+        FollowCfg { enabled: false, hub: true, board: true, ram: true, vivid: 0, smooth: false }
     }
 }
 

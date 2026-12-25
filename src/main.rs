@@ -219,6 +219,13 @@ fn tooltip_text(readings: &std::collections::HashMap<String, f32>, outcomes: &[t
     text
 }
 
+type Rgb = (u8, u8, u8);
+/// How often the Windows accent colour is read (a registry read, very cheap).
+const ACCENT_POLL: Duration = Duration::from_millis(300);
+/// Length of the colour fade and the pause between its steps.
+const FADE_SECS: f32 = 1.5;
+const FADE_STEP: Duration = Duration::from_millis(100);
+
 fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<String>, verbose: bool) -> Result<()> {
     let failsafe = cfg.failsafe_duty.round() as u8;
     let mut hub = SensorHub::detect(cfg.pawnio_module.as_deref(), cfg.mobo_fans);
@@ -230,9 +237,13 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     // the lights are set to follow it.
     let mut base = cfg.clone();
     let mut accent: Option<(u8, u8, u8)> = if base.follow_windows.enabled { tabula::accent::windows_accent() } else { None };
-    let mut accent_next = Instant::now() + Duration::from_secs(3);
+    // `accent` is what Windows says; `shown` is what the lights use (they differ during a fade).
+    let mut shown = accent;
+    let mut fade: Option<(Rgb, Rgb, Instant)> = None;
+    let mut accent_next = Instant::now() + ACCENT_POLL;
+    let mut fade_next = Instant::now();
     let effective = |b: &Config, a: Option<(u8, u8, u8)>| -> Config { a.map_or_else(|| b.clone(), |rgb| b.with_accent(rgb)).calibrated(tabula::status::gui_open()) };
-    let cfg = effective(&base, accent);
+    let cfg = effective(&base, shown);
     let mut runner = Runner::new(cfg.clone(), Box::new(connect));
     if cfg.mobo_fans {
         if let Some(s) = hub.sio() {
@@ -271,7 +282,9 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
                 Ok(loaded) => {
                     base = loaded;
                     accent = if base.follow_windows.enabled { tabula::accent::windows_accent() } else { None };
-                    let c = effective(&base, accent);
+                    shown = accent;
+                    fade = None;
+                    let c = effective(&base, shown);
                     poll = Duration::from_millis(c.poll_ms);
                     board_cfg = c.board_led.clone();
                     ram_cfg = c.ram_led.clone();
@@ -289,15 +302,39 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
             }
         }
 
-        if base.follow_windows.enabled && Instant::now() >= accent_next {
-            accent_next = Instant::now() + Duration::from_secs(3);
-            let now = tabula::accent::windows_accent();
-            if now.is_some() && now != accent {
-                accent = now;
-                if let Some((r, g, b)) = now {
-                    info!("Windows accent colour is now #{r:02X}{g:02X}{b:02X}: updating the lights");
+        if base.follow_windows.enabled {
+            let mut dirty = false;
+            if Instant::now() >= accent_next {
+                accent_next = Instant::now() + ACCENT_POLL;
+                let now = tabula::accent::windows_accent();
+                if now.is_some() && now != accent {
+                    if let Some((r, g, b)) = now {
+                        info!("Windows accent colour is now #{r:02X}{g:02X}{b:02X}: updating the lights");
+                    }
+                    accent = now;
+                    match (base.follow_windows.smooth, shown, now) {
+                        (true, Some(from), Some(to)) => fade = Some((from, to, Instant::now())),
+                        _ => {
+                            shown = accent;
+                            fade = None;
+                            dirty = true;
+                        }
+                    }
                 }
-                let c = effective(&base, accent);
+            }
+            if let Some((from, to, t0)) = fade {
+                let t = (t0.elapsed().as_secs_f32() / FADE_SECS).min(1.0);
+                let e = t * t * (3.0 - 2.0 * t); // smoothstep
+                shown = Some(tabula::accent::blend(from, to, e));
+                fade_next = Instant::now() + FADE_STEP;
+                if t >= 1.0 {
+                    fade = None;
+                    shown = Some(to);
+                }
+                dirty = true;
+            }
+            if dirty {
+                let c = effective(&base, shown);
                 board_cfg = c.board_led.clone();
                 ram_cfg = c.ram_led.clone();
                 runner.reload(c);
@@ -406,9 +443,14 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
         last_duty = current;
 
         // sleep in small slices so a stop request is handled promptly
+        // (also wake up for the accent colour: a fade needs a step every FADE_STEP, and a new
+        // colour should show up within ACCENT_POLL, not after the whole poll interval)
         let deadline = Instant::now() + poll;
         while Instant::now() < deadline && !stop.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(50));
+            if base.follow_windows.enabled && (Instant::now() >= accent_next || (fade.is_some() && Instant::now() >= fade_next)) {
+                break;
+            }
         }
     }
 
