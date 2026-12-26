@@ -145,6 +145,10 @@ impl App {
         let mut go = false;
         ui.horizontal(|ui| {
             go = ui.add_enabled(any, egui::Button::new("Applica ai dispositivi selezionati")).clicked();
+            if ui.button("Risincronizza luci").on_hover_text("Rimanda i colori a tutti i dispositivi: utile se dopo lo standby qualche LED non è tornato a posto").clicked() {
+                crate::status::request_resync();
+                s.done = Some("Luci rimandate ai dispositivi".into());
+            }
             if let Some(m) = &s.done {
                 ui.colored_label(theme::OK, m);
             }

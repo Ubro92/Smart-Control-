@@ -272,7 +272,28 @@ fn engine_loop(path: &Path, cfg: Config, stop: &AtomicBool, tooltip: &Mutex<Stri
     let mut last_summary = Instant::now() - Duration::from_secs(3600);
     let mut last_duty: Vec<(u8, u8)> = Vec::new();
 
+    let mut last_wall = std::time::SystemTime::now();
     while !stop.load(Ordering::SeqCst) {
+        // Back from standby (the wall clock jumped; `Instant` may not count the sleep) or asked by
+        // hand: the devices may have lost their state, so send everything again, a few times
+        // because USB and SMBus devices are not always ready right after waking up.
+        let wall = std::time::SystemTime::now();
+        let gap = wall.duration_since(last_wall).unwrap_or_default();
+        last_wall = wall;
+        let resumed = gap > Duration::from_secs(8).max(poll * 5);
+        if resumed || tabula::status::take_resync_request() {
+            info!("{}: sending the lights again", if resumed { format!("resume from standby detected ({}s gap)", gap.as_secs()) } else { "resync requested".to_string() });
+            runner.resync();
+            live_board = None;
+            live_ram = None;
+            board_applied = None;
+            ram_applied = None;
+            board_next = Instant::now();
+            ram_next = Instant::now();
+            let now = Instant::now();
+            settle = [4, 12, 30].iter().map(|s| now + Duration::from_secs(*s)).collect();
+            settle_armed = true;
+        }
         if tabula::status::take_stop_request() {
             info!("stop requested (update): quitting");
             stop.store(true, Ordering::SeqCst);

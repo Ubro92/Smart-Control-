@@ -48,9 +48,10 @@ fn pump_messages() {
 pub fn run(stop: Arc<AtomicBool>, tooltip: Arc<Mutex<String>>, open_settings: impl Fn()) {
     let menu = Menu::new();
     let item_settings = MenuItem::new("Impostazioni…", true, None);
+    let item_resync = MenuItem::new("Risincronizza luci", true, None);
     let item_quit = MenuItem::new("Esci", true, None);
     let built = menu
-        .append_items(&[&item_settings, &PredefinedMenuItem::separator(), &item_quit])
+        .append_items(&[&item_settings, &item_resync, &PredefinedMenuItem::separator(), &item_quit])
         .map_err(|e| e.to_string())
         .and_then(|_| {
             let icon = Icon::from_resource(1, None).map_err(|e| e.to_string())?;
@@ -79,6 +80,8 @@ pub fn run(stop: Arc<AtomicBool>, tooltip: Arc<Mutex<String>>, open_settings: im
         while let Ok(ev) = MenuEvent::receiver().try_recv() {
             if ev.id == *item_settings.id() {
                 open_settings();
+            } else if ev.id == *item_resync.id() {
+                crate::status::request_resync();
             } else if ev.id == *item_quit.id() {
                 stop.store(true, Ordering::SeqCst);
             }

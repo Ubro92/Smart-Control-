@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.4
+- Resync after standby: Tabula now notices the wall clock jumping (PC woke up) and sends everything again (hub, motherboard, RAM; a few times, as devices are not always ready right after waking).
+- New "Risincronizza luci" button (Sincronizza luci page) and tray menu item to do the same by hand.
+
 ## 0.17.3
 - Colour fade without flashing: during a fade the motherboard LEDs and the RAM keep one connection open and only send colours (before, every step re-detected the devices and re-sent the full configuration, which made some of them blink). The log no longer fills with one block of lines per step.
 

@@ -110,6 +110,15 @@ impl<T: HidTransport> Runner<T> {
         }
     }
 
+    /// Forget what the devices were told and connect again (after standby or on request): the
+    /// lighting and every fan duty are sent anew.
+    pub fn resync(&mut self) {
+        self.dev = None;
+        self.last_connect_try = None;
+        self.engine.invalidate_sent();
+        self.mobo_engine.invalidate_sent();
+    }
+
     pub fn reload(&mut self, cfg: Config) {
         self.engine.reload(&cfg);
         self.mobo_engine.reload(&cfg);
@@ -365,6 +374,18 @@ mod tests {
         r.runner.step(3600.0, &temp(40.0)); // PC slept for an hour
         assert_eq!(*r.connects.borrow(), 2);
         assert_eq!(color_writes(&r.hid), 2);
+    }
+
+    #[test]
+    fn resync_sends_lighting_again() {
+        let mut r = rig();
+        r.runner.step(0.0, &temp(40.0));
+        r.runner.step(1.0, &temp(40.0));
+        assert_eq!(*r.connects.borrow(), 1);
+        r.runner.resync();
+        r.runner.step(2.0, &temp(40.0));
+        assert_eq!(*r.connects.borrow(), 2, "reconnects");
+        assert_eq!(color_writes(&r.hid), 2, "lighting sent again");
     }
 
     #[test]

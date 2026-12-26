@@ -66,6 +66,25 @@ pub fn take_stop_request() -> bool {
     fresh
 }
 
+fn resync_flag_path() -> PathBuf {
+    tmp("tabula-resync.flag")
+}
+
+/// Ask the running background process to send all lights (and fan settings) to the devices again.
+pub fn request_resync() {
+    let _ = std::fs::write(resync_flag_path(), b"1");
+}
+
+/// True (once) when a recent resync request is pending; the request is consumed.
+pub fn take_resync_request() -> bool {
+    let p = resync_flag_path();
+    let fresh = std::fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()).is_some_and(|d| d < Duration::from_secs(60));
+    if p.exists() {
+        let _ = std::fs::remove_file(&p);
+    }
+    fresh
+}
+
 /// Called periodically by the settings window.
 pub fn touch_gui_flag() {
     let _ = std::fs::write(gui_flag_path(), b"1");
